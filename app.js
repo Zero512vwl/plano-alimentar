@@ -1,7 +1,7 @@
 // Controlador da interface, persistência em localStorage e exportação para PDF
 (function () {
   const STORAGE_PROFILE_KEY = "plano_alimentar_profile_v1";
-  const STORAGE_PLAN_KEY = "plano_alimentar_plan_v18";
+  const STORAGE_PLAN_KEY = "plano_alimentar_plan_v19";
   const STORAGE_CHECKS_KEY = "plano_alimentar_checks_v1";
   const STORAGE_THEME_KEY = "plano_alimentar_theme_v1";
 
@@ -14,6 +14,7 @@
   const btnThemeToggle = document.getElementById("btn-theme-toggle");
   const btnEditProfile = document.getElementById("btn-edit-profile");
   const btnExportPdf = document.getElementById("btn-export-pdf");
+  const btnCopyShopping = document.getElementById("btn-copy-shopping");
   const btnClearChecks = document.getElementById("btn-clear-checks");
 
   const COMMON_FOODS = [
@@ -25,6 +26,7 @@
         { label: "Peixe / Tilápia", value: "tilapia" },
         { label: "Ovo", value: "ovo" },
         { label: "Whey Protein (suplemento)", value: "whey" },
+        { label: "Tofu", value: "tofu" },
         { label: "Grão-de-bico", value: "grao-de-bico" },
         { label: "Lentilha", value: "lentilha" }
       ]
@@ -50,6 +52,8 @@
         { label: "Mamão", value: "mamao" },
         { label: "Banana", value: "banana" },
         { label: "Maçã", value: "maca" },
+        { label: "Pera", value: "pera" },
+        { label: "Abacaxi", value: "abacaxi" },
         { label: "Morango", value: "morango" },
         { label: "Abacate", value: "abacate" },
         { label: "Brócolis", value: "brocolis" },
@@ -58,7 +62,7 @@
         { label: "Vagem", value: "vagem" },
         { label: "Chuchu", value: "chuchu" },
         { label: "Abóbora", value: "abobora" },
-        { label: "Tomate / Alface", value: "tomate" }
+        { label: "Tomate / Alface", value: "tomate/alface" }
       ]
     },
     {
@@ -66,11 +70,13 @@
       items: [
         { label: "Iogurte natural", value: "iogurte" },
         { label: "Queijo minas", value: "queijo minas" },
+        { label: "Ricota", value: "ricota" },
         { label: "Requeijão", value: "requeijao" },
         { label: "Leite vegetal / Soja", value: "soja" },
         { label: "Pasta de amendoim", value: "pasta de amendoim" },
         { label: "Amendoim / Castanhas", value: "amendoim" },
-        { label: "Chia", value: "chia" }
+        { label: "Chia", value: "chia" },
+        { label: "Cacau", value: "cacau" }
       ]
     }
   ];
@@ -177,11 +183,18 @@
         ? (profile.armazenamento_trabalho || "geladeira_micro")
         : "em_casa";
     }
-    if (form.hora_acorda) form.hora_acorda.value = String(profile.hora_acorda ?? 6);
-    if (form.trabalho_inicio) form.trabalho_inicio.value = String(profile.trabalho_inicio ?? 7);
-    if (form.trabalho_fim) form.trabalho_fim.value = String(profile.trabalho_fim ?? 17);
-    if (form.hora_treino) form.hora_treino.value = String(profile.hora_treino ?? 18);
-    if (form.hora_dorme) form.hora_dorme.value = String(profile.hora_dorme ?? 22.5);
+    const fmt = window.DietEngine && window.DietEngine.formatHour;
+    const setTimePair = (rangeId, timeId, val) => {
+      const rEl = document.getElementById(rangeId);
+      const tEl = document.getElementById(timeId);
+      if (rEl) rEl.value = String(val);
+      if (tEl && fmt) tEl.value = fmt(val);
+    };
+    setTimePair("hora_acorda", "time_hora_acorda", profile.hora_acorda ?? 6);
+    setTimePair("trabalho_inicio", "time_trabalho_inicio", profile.trabalho_inicio ?? 7);
+    setTimePair("trabalho_fim", "time_trabalho_fim", profile.trabalho_fim ?? 17);
+    setTimePair("hora_treino", "time_hora_treino", profile.hora_treino ?? 18);
+    setTimePair("hora_dorme", "time_hora_dorme", profile.hora_dorme ?? 22.5);
     customMealHours = profile.customMealHours ? { ...profile.customMealHours } : {};
     form.aversoes.value = profile.aversoes || "";
 
@@ -238,6 +251,17 @@
         ? "em_casa"
         : (form.armazenamento_trabalho ? form.armazenamento_trabalho.value : "geladeira_micro");
 
+    const readExactHour = (timeId, rangeId, fallback) => {
+      const tEl = document.getElementById(timeId);
+      const parsed =
+        tEl && window.DietEngine && window.DietEngine.parseTimeStr
+          ? window.DietEngine.parseTimeStr(tEl.value)
+          : null;
+      if (parsed !== null) return parsed;
+      const rEl = document.getElementById(rangeId);
+      return rEl ? Number(rEl.value) : fallback;
+    };
+
     return {
       nome: form.nome.value.trim(),
       objetivo: form.objetivo.value,
@@ -252,11 +276,11 @@
       trabalha_atualmente: trabalhaAtualmente,
       rotina_trabalho: rotinaTrabalho,
       armazenamento_trabalho: armazenamentoTrabalho,
-      hora_acorda: form.hora_acorda ? Number(form.hora_acorda.value) : 6,
-      trabalho_inicio: form.trabalho_inicio ? Number(form.trabalho_inicio.value) : 7,
-      trabalho_fim: form.trabalho_fim ? Number(form.trabalho_fim.value) : 17,
-      hora_treino: form.hora_treino ? Number(form.hora_treino.value) : 18,
-      hora_dorme: form.hora_dorme ? Number(form.hora_dorme.value) : 22.5,
+      hora_acorda: readExactHour("time_hora_acorda", "hora_acorda", 6),
+      trabalho_inicio: readExactHour("time_trabalho_inicio", "trabalho_inicio", 7),
+      trabalho_fim: readExactHour("time_trabalho_fim", "trabalho_fim", 17),
+      hora_treino: readExactHour("time_hora_treino", "hora_treino", 18),
+      hora_dorme: readExactHour("time_hora_dorme", "hora_dorme", 22.5),
       customMealHours: { ...customMealHours },
       restricoes,
       doencas,
@@ -309,13 +333,20 @@
         value: `${weeklyAvg.fiber} g`,
         sub: `Meta mínima: ${targets.fiber} g`,
         ratio: clampRatio(weeklyAvg.fiber, targets.fiber)
+      },
+      {
+        label: "Água / Hidratação",
+        value: targets.waterDisplay || "2,5 L",
+        sub: targets.waterSub || "Estimativa de ~35 ml/kg/dia",
+        ratio: 1,
+        isWarn: Boolean(targets.waterRestricted)
       }
     ];
 
     document.getElementById("metrics-grid").innerHTML = items
       .map(
         (m) => `
-      <div class="metric-box">
+      <div class="metric-box${m.isWarn ? " is-warn" : ""}">
         <span class="metric-label">${escapeHtml(m.label)}</span>
         <span class="metric-value">${escapeHtml(m.value)}</span>
         <div class="progress-track" aria-hidden="true">
@@ -524,8 +555,9 @@
         const ingList = recipe.ingredients
           .map((ing) => {
             const estBadge = ing.estimated ? '<span class="badge-estimate">estimativa</span>' : "";
+            const hint = ing.unitHint ? ` (${escapeHtml(ing.unitHint)})` : "";
             const kcalText = typeof ing.kcal === "number" ? ` <span class="ing-kcal">(${ing.kcal} kcal)</span>` : "";
-            return `<li><strong>${ing.grams} g</strong> de ${escapeHtml(ing.name)}${kcalText}${estBadge}</li>`;
+            return `<li><strong>${ing.grams} g</strong> de ${escapeHtml(ing.name)}${hint}${kcalText}${estBadge}</li>`;
           })
           .join("");
 
@@ -672,6 +704,21 @@
     updateShoppingProgress();
   }
 
+  function switchPlanTab(targetId) {
+    const tabBtns = document.querySelectorAll("[data-tab]");
+    const tabPanels = document.querySelectorAll(".tab-panel");
+    tabBtns.forEach((b) => {
+      const active = b.dataset.tab === targetId;
+      b.classList.toggle("is-active", active);
+      b.setAttribute("aria-selected", String(active));
+    });
+    tabPanels.forEach((panel) => {
+      const active = panel.id === targetId;
+      panel.classList.toggle("is-active", active);
+      panel.hidden = !active;
+    });
+  }
+
   function showPlan(plan) {
     currentPlan = plan;
     activeDayIndex = 0;
@@ -692,6 +739,7 @@
     renderFreezer(plan);
     renderShopping(plan);
 
+    switchPlanTab("tab-cardapio");
     intakeSection.hidden = true;
     planSection.hidden = false;
     headerActions.hidden = false;
@@ -862,21 +910,10 @@
 
   function setupTabs() {
     const tabBtns = document.querySelectorAll("[data-tab]");
-    const tabPanels = document.querySelectorAll(".tab-panel");
 
     tabBtns.forEach((btn) => {
       btn.addEventListener("click", () => {
-        const targetId = btn.dataset.tab;
-        tabBtns.forEach((b) => {
-          const active = b === btn;
-          b.classList.toggle("is-active", active);
-          b.setAttribute("aria-selected", String(active));
-        });
-        tabPanels.forEach((panel) => {
-          const active = panel.id === targetId;
-          panel.classList.toggle("is-active", active);
-          panel.hidden = !active;
-        });
+        switchPlanTab(btn.dataset.tab);
       });
     });
 
@@ -917,6 +954,9 @@
       const timeEl = document.getElementById(timeId);
       if (rangeEl) {
         rangeEl.addEventListener("input", () => {
+          if (timeEl && window.DietEngine && window.DietEngine.formatHour) {
+            timeEl.value = window.DietEngine.formatHour(Number(rangeEl.value));
+          }
           customMealHours = {};
           if (rangeId === "trabalho_inicio" || rangeId === "trabalho_fim") {
             if (
@@ -1001,6 +1041,10 @@
               if (Number(form.trabalho_inicio.value) === 7 && Number(form.trabalho_fim.value) === 17) {
                 form.trabalho_inicio.value = "8";
                 form.trabalho_fim.value = "14";
+                const tIni = document.getElementById("time_trabalho_inicio");
+                const tFimEl = document.getElementById("time_trabalho_fim");
+                if (tIni) tIni.value = "08:00";
+                if (tFimEl) tFimEl.value = "14:00";
               }
             }
           }
@@ -1051,6 +1095,8 @@
   });
 
   btnEditProfile.addEventListener("click", () => {
+    formError.hidden = true;
+    switchIntakeTab("intake-step-1");
     planSection.hidden = true;
     intakeSection.hidden = false;
     headerActions.hidden = true;
@@ -1060,6 +1106,86 @@
   btnExportPdf.addEventListener("click", () => {
     window.print();
   });
+
+  function formatShoppingForWhatsApp(plan) {
+    const lines = [`*Lista de Compras da Semana — ${plan.profile.nome}*`, ""];
+    const hasAnyChecked = Object.keys(checkedItems).length > 0;
+
+    const appendGroup = (title, sectors) => {
+      if (!sectors || sectors.length === 0) return;
+      const groupLines = [];
+      sectors.forEach((sec) => {
+        const secItems = [];
+        sec.items.forEach((item) => {
+          const checkKey = `${title}::${item.id}`;
+          const isChecked = Boolean(checkedItems[checkKey]);
+          if (hasAnyChecked && isChecked) return;
+          const rawTag = item.hasRawAdjustment ? " (peso cru)" : "";
+          secItems.push(`- ${item.name}${rawTag}: *${item.displayQty}*`);
+        });
+        if (secItems.length > 0) {
+          groupLines.push(`_${sec.sector}_`);
+          groupLines.push(...secItems);
+        }
+      });
+      if (groupLines.length > 0) {
+        lines.push(`*${title}*`);
+        lines.push(...groupLines, "");
+      }
+    };
+
+    appendGroup("1. Compra de Lote e Congelamento", plan.shopping.lote);
+    appendGroup("2. Compra Fresca da Semana", plan.shopping.frescos);
+
+    if (hasAnyChecked && lines.length <= 2) {
+      lines.push("Todos os itens da lista já foram marcados!");
+    }
+    return lines.join("\n").trim();
+  }
+
+  if (btnCopyShopping) {
+    btnCopyShopping.addEventListener("click", () => {
+      if (!currentPlan) return;
+      const text = formatShoppingForWhatsApp(currentPlan);
+      const showCopied = () => {
+        const prev = btnCopyShopping.textContent;
+        btnCopyShopping.textContent = "Copiado para WhatsApp!";
+        setTimeout(() => {
+          btnCopyShopping.textContent = prev;
+        }, 2500);
+      };
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(showCopied).catch(() => {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.setAttribute("readonly", "");
+          ta.style.position = "fixed";
+          ta.style.left = "-9999px";
+          document.body.appendChild(ta);
+          ta.select();
+          try {
+            document.execCommand("copy");
+            showCopied();
+          } catch {}
+          document.body.removeChild(ta);
+        });
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand("copy");
+          showCopied();
+        } catch {}
+        document.body.removeChild(ta);
+      }
+    });
+  }
 
   btnClearChecks.addEventListener("click", () => {
     if (!window.confirm("Deseja desmarcar todos os itens da lista de compras?")) return;

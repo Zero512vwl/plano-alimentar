@@ -190,13 +190,20 @@ window.DietEngine = (function () {
 
     const toRel = (h) => {
       const norm = ((Number(h) % 24) + 24) % 24;
-      return norm < wake - 1.5 ? norm + 24 : norm;
+      if (sleep > 24 && norm <= (sleep - 24) + 1.5) return norm + 24;
+      return norm < wake - 1.5 && sleep > 24 ? norm + 24 : norm;
     };
 
     const baseSlots = getSlotTemplate(mealCount).map((s) => ({ ...s }));
 
     if (hasWorkout) {
-      const trainRel = toRel(rawTrainHour);
+      let trainRel = toRel(rawTrainHour);
+      // Se o horário informado cair antes do acordar ou depois de dormir, ancora na borda da janela acordada para o pré-treino não sair do dia
+      if (trainRel < wake) {
+        trainRel = roundQuarter(wake + 0.5);
+      } else if (trainRel > sleep) {
+        trainRel = roundQuarter(sleep - 0.5);
+      }
       const preTrainRel =
         trainRel <= wake + 1.0
           ? roundQuarter(Math.max(wake, trainRel - 0.5))
@@ -204,15 +211,25 @@ window.DietEngine = (function () {
       const preTrainHour = ((preTrainRel % 24) + 24) % 24;
       const trainTimeStr = formatHour(rawTrainHour);
 
-      // Evita que café, almoço, jantar ou ceia colidam com o horário do treino ou fiquem colados ao pré-treino
-      if (Math.abs(toRel(hoursByKey.cafe) - trainRel) < 0.75 || (preTrainRel <= toRel(hoursByKey.cafe) + 0.25 && trainRel <= toRel(hoursByKey.cafe) + 1.25)) {
-        hoursByKey.cafe = ((roundQuarter(trainRel + 1.0) % 24) + 24) % 24;
+      // Evita que café, almoço, jantar ou ceia colidam com o horário do treino ou fiquem colados (< 1h) ao pré-treino
+      if (
+        Math.abs(toRel(hoursByKey.cafe) - trainRel) < 0.85 ||
+        Math.abs(toRel(hoursByKey.cafe) - preTrainRel) < 1.0 ||
+        (preTrainRel <= toRel(hoursByKey.cafe) + 0.25 && trainRel <= toRel(hoursByKey.cafe) + 1.25)
+      ) {
+        hoursByKey.cafe = ((roundQuarter(Math.max(trainRel + 1.0, preTrainRel + 1.25)) % 24) + 24) % 24;
       }
-      if (Math.abs(toRel(hoursByKey.almoco) - trainRel) < 0.85) {
-        hoursByKey.almoco = ((roundQuarter(trainRel + 1.0) % 24) + 24) % 24;
+      if (
+        Math.abs(toRel(hoursByKey.almoco) - trainRel) < 0.85 ||
+        Math.abs(toRel(hoursByKey.almoco) - preTrainRel) < 1.0
+      ) {
+        hoursByKey.almoco = ((roundQuarter(Math.max(trainRel + 1.0, preTrainRel + 1.25)) % 24) + 24) % 24;
       }
-      if (Math.abs(toRel(hoursByKey.jantar) - trainRel) < 0.85 || Math.abs(toRel(hoursByKey.jantar) - preTrainRel) < 1.0) {
-        hoursByKey.jantar = ((roundQuarter(trainRel + 1.0) % 24) + 24) % 24;
+      if (
+        Math.abs(toRel(hoursByKey.jantar) - trainRel) < 0.85 ||
+        Math.abs(toRel(hoursByKey.jantar) - preTrainRel) < 1.0
+      ) {
+        hoursByKey.jantar = ((roundQuarter(Math.max(trainRel + 1.0, preTrainRel + 1.25)) % 24) + 24) % 24;
       }
       if (toRel(hoursByKey.ceia) <= Math.max(toRel(hoursByKey.jantar) + 0.75, trainRel + 1.0)) {
         hoursByKey.ceia = ((roundQuarter(Math.max(toRel(hoursByKey.jantar) + 1.25, trainRel + 1.25)) % 24) + 24) % 24;
@@ -276,11 +293,10 @@ window.DietEngine = (function () {
 
     const mapped = baseSlots.map((slot) => {
       const customVal = customHours[slot.key];
-      const hour = typeof customVal === "number" && !Number.isNaN(customVal)
-        ? customVal
-        : (hoursByKey[slot.key] ?? 12);
+      const hasCustom = typeof customVal === "number" && !Number.isNaN(customVal);
+      const hour = hasCustom ? customVal : (hoursByKey[slot.key] ?? 12);
       const atWork = isAtWork(hour);
-      const isRushed = slot.key === "cafe" && rushedMorning && typeof customVal !== "number";
+      const isRushed = slot.key === "cafe" && rushedMorning && !hasCustom;
       const locationLabel = atWork ? "No trabalho" : "Em casa";
       return {
         ...slot,
@@ -289,12 +305,41 @@ window.DietEngine = (function () {
         timeStr: formatHour(hour),
         atWork,
         rushedMorning: isRushed,
+        hasCustom,
         locationLabel
       };
     });
 
     const mainSlots = mapped.filter((s) => !s.isOptional).sort((a, b) => a.relHour - b.relHour);
+    // Garante espaçamento mínimo de 45 min entre quaisquer duas refeições principais não editadas manualmente
+    for (let i = 1; i < mainSlots.length; i++) {
+      if (!mainSlots[i].hasCustom && mainSlots[i].relHour - mainSlots[i - 1].relHour < 0.75) {
+        const nextRel = roundQuarter(mainSlots[i - 1].relHour + 0.75);
+        const nextHour = ((nextRel % 24) + 24) % 24;
+        mainSlots[i].relHour = nextRel;
+        mainSlots[i].hour = nextHour;
+        mainSlots[i].timeStr = formatHour(nextHour);
+        mainSlots[i].atWork = isAtWork(nextHour);
+        mainSlots[i].locationLabel = mainSlots[i].atWork ? "No trabalho" : "Em casa";
+      }
+    }
+
     const optionalSlots = mapped.filter((s) => s.isOptional);
+    if (optionalSlots.length > 0 && mainSlots.length > 0) {
+      const lastMain = mainSlots[mainSlots.length - 1];
+      optionalSlots.forEach((opt) => {
+        if (!opt.hasCustom && opt.relHour < lastMain.relHour + 1.0) {
+          const nextRel = roundQuarter(lastMain.relHour + 1.25);
+          const nextHour = ((nextRel % 24) + 24) % 24;
+          opt.relHour = nextRel;
+          opt.hour = nextHour;
+          opt.timeStr = formatHour(nextHour);
+          opt.atWork = isAtWork(nextHour);
+          opt.locationLabel = opt.atWork ? "No trabalho" : "Em casa";
+        }
+      });
+    }
+
     return [...mainSlots, ...optionalSlots];
   }
 
@@ -368,6 +413,32 @@ window.DietEngine = (function () {
       ? Math.max(28, baseFiber + 4)
       : baseFiber;
 
+    // Meta diária de hidratação (água): ~35 ml/kg + extra de treino; mínimo 2,5 L na Gota; restrição guiada na DRC 4/5 e Diálise
+    const waterRestricted = renalStage === "drc_avancada" || renalStage === "drc_dialise";
+    const trainingBonusMl =
+      profile.atividade === "intenso" ? 500 : profile.atividade === "moderado" ? 300 : 0;
+    let waterMl = Math.round((peso * 35 + trainingBonusMl) / 100) * 100;
+    waterMl = Math.min(4500, Math.max(1800, waterMl));
+    if (doencas.includes("acido_urico")) {
+      waterMl = Math.max(2500, waterMl);
+    }
+
+    const waterDisplay = waterRestricted
+      ? renalStage === "drc_dialise"
+        ? "Limite médico"
+        : "Sob orientação"
+      : `${(waterMl / 1000).toFixed(1).replace(".", ",")} L`;
+
+    const waterSub = waterRestricted
+      ? renalStage === "drc_dialise"
+        ? "DRC em Diálise: siga o limite de líquidos do nefrologista (diurese + 500 ml)"
+        : "DRC Estágios 4–5: confirme o limite diário de líquidos com seu nefrologista"
+      : doencas.includes("acido_urico")
+      ? `Meta SBR Gota: mínimo 2,5 L/dia (${waterMl} ml)`
+      : trainingBonusMl > 0
+      ? `~35 ml/kg + ${trainingBonusMl} ml de treino (${waterMl} ml)`
+      : `Estimativa de ~35 ml/kg/dia (${waterMl} ml)`;
+
     return {
       tmb: Math.round(tmb),
       get: Math.round(get),
@@ -376,6 +447,10 @@ window.DietEngine = (function () {
       carbs: carbG,
       fat: fatG,
       fiber: fiberG,
+      waterMl,
+      waterRestricted,
+      waterDisplay,
+      waterSub,
       pesoRef: Math.round(pesoRef * 10) / 10,
       renalStage
     };
@@ -611,20 +686,51 @@ window.DietEngine = (function () {
       if (restrictPhosphorus) {
         if (/Pasta de amendoim|Amendoim torrado|Semente de chia|castanha-do-pará/i.test(ing.name)) {
           const alreadyHasJam = adaptedIngredients.some((a) => /Geleia de fruta/i.test(a.name));
+          const noEgg = restrictions.includes("sem_ovo");
+          const noLactose = restrictions.includes("sem_lactose");
+          const hasDiabetes = doencas.includes("diabetes");
+
           if (effectiveRenal === "drc_dialise") {
-            ing = {
-              ...ing,
-              name: alreadyHasJam
-                ? "Maçã ou pera picada com canela (baixo fósforo e potássio)"
-                : "Clara de ovo cozida ou ricota sem sal (alta proteína e mínimo fósforo)",
-              grams: alreadyHasJam ? 90 : 60,
-              kcal100: 52,
-              p100: alreadyHasJam ? 0.3 : 11.0,
-              c100: alreadyHasJam ? 14.0 : 0.7,
-              g100: 0.2,
-              fib100: alreadyHasJam ? 2.0 : 0,
-              scalable: true
-            };
+            if (alreadyHasJam || (noEgg && noLactose)) {
+              const useTofu = !alreadyHasJam && !doencas.includes("hipotireoidismo");
+              ing = {
+                ...ing,
+                name: useTofu
+                  ? "Tofu firme em cubos com ervas (sem ovo, sem lactose e baixo fósforo)"
+                  : "Maçã ou pera picada com canela (baixo fósforo e potássio)",
+                grams: useTofu ? 80 : 90,
+                kcal100: useTofu ? 76 : 52,
+                p100: useTofu ? 8.1 : 0.3,
+                c100: useTofu ? 1.9 : 14.0,
+                g100: useTofu ? 4.8 : 0.2,
+                fib100: useTofu ? 0.3 : 2.0,
+                scalable: true
+              };
+            } else if (!noEgg) {
+              ing = {
+                ...ing,
+                name: "Clara de ovo cozida (alta proteína e mínimo fósforo)",
+                grams: 60,
+                kcal100: 52,
+                p100: 11.0,
+                c100: 0.7,
+                g100: 0.2,
+                fib100: 0,
+                scalable: true
+              };
+            } else {
+              ing = {
+                ...ing,
+                name: "Ricota fresca sem sal (proteína leve e baixo fósforo)",
+                grams: 50,
+                kcal100: 140,
+                p100: 12.6,
+                c100: 3.8,
+                g100: 8.1,
+                fib100: 0,
+                scalable: true
+              };
+            }
           } else if (alreadyHasJam) {
             ing = {
               ...ing,
@@ -637,14 +743,26 @@ window.DietEngine = (function () {
               fib100: 2.0,
               scalable: true
             };
+          } else if (hasDiabetes) {
+            ing = {
+              ...ing,
+              name: "Geleia 100% fruta sem adição de açúcar (baixo fósforo e sem mel)",
+              grams: 20,
+              kcal100: 120,
+              p100: 0.3,
+              c100: 29.0,
+              g100: 0,
+              fib100: 1.5,
+              scalable: true
+            };
           } else {
             ing = {
               ...ing,
               name: "Geleia de fruta sem açúcar ou mel (baixo fósforo/potássio e zero proteína)",
               grams: 20,
-              kcal100: 280,
+              kcal100: 220,
               p100: 0.2,
-              c100: 70.0,
+              c100: 54.0,
               g100: 0,
               fib100: 0.5,
               scalable: true
@@ -742,7 +860,9 @@ window.DietEngine = (function () {
         if (/Bebida de soja/i.test(ing.name)) {
           ing = {
             ...ing,
-            name: "Leite desnatado ou bebida vegetal de amêndoas/aveia (sem soja)"
+            name: restrictions.includes("sem_lactose")
+              ? "Bebida vegetal de amêndoas ou aveia (sem soja e sem lactose)"
+              : "Leite desnatado ou bebida vegetal de amêndoas/aveia (sem soja)"
           };
         } else if (/Tofu/i.test(ing.name)) {
           ing = {
@@ -813,15 +933,93 @@ window.DietEngine = (function () {
       adaptedName = adaptedName.charAt(0).toUpperCase() + adaptedName.slice(1);
     }
 
-    let adaptedSteps = recipe.steps || [];
+    let adaptedSteps = (recipe.steps || []).map((s) => String(s));
+
+    const rewriteText = (fn) => {
+      adaptedSteps = adaptedSteps.map(fn);
+      adaptedNotes = fn(adaptedNotes);
+    };
+
+    if (
+      doencas.includes("diabetes") ||
+      doencas.includes("colesterol") ||
+      doencas.includes("hipertensao") ||
+      effectiveRenal !== "nenhuma"
+    ) {
+      const isLowSodium = doencas.includes("hipertensao") || effectiveRenal !== "nenhuma";
+      rewriteText((txt) =>
+        txt.replace(/pão francês/gi, isLowSodium ? "pão de forma com baixo teor de sódio" : "pão integral")
+      );
+    }
+
+    if ((doencas.includes("diabetes") || doencas.includes("colesterol")) && !restrictPotassium) {
+      rewriteText((txt) => txt.replace(/arroz(?! integral)/gi, "arroz integral"));
+    }
+
+    if (doencas.includes("diabetes")) {
+      rewriteText((txt) =>
+        txt
+          .replace(/a batata descascada/gi, "a batata-doce ou abóbora cabotiá")
+          .replace(/metade das batatas/gi, "metade da batata-doce/cabotiá")
+      );
+    }
+
+    if (doencas.includes("hipertensao") || effectiveRenal !== "nenhuma") {
+      rewriteText((txt) =>
+        txt
+          .replace(/queijo minas/gi, "ricota fresca sem sal")
+          .replace(/requeijão light/gi, "ricota cremosa sem sal")
+      );
+    } else if (doencas.includes("colesterol")) {
+      rewriteText((txt) => txt.replace(/queijo minas/gi, "ricota fresca magra"));
+    }
+
+    if (doencas.includes("gastrite_refluxo")) {
+      rewriteText((txt) =>
+        txt
+          .replace(/molho de tomate natural|molho de tomate caseiro/gi, "caldo natural de legumes com ervas suaves")
+          .replace(/com tomate picado,?/gi, "com cenoura ralada e ervas suaves,")
+          .replace(/,\s*tomate picado/gi, ", cenoura ralada")
+          .replace(/louro e tomate/gi, "louro e ervas suaves")
+          .replace(/rodelas de tomate/gi, "ervas suaves")
+          .replace(/salada de alface e tomate/gi, "salada de alface, cenoura ralada e chuchu")
+          .replace(/tomate picado/gi, "cenoura ralada e ervas suaves")
+      );
+    }
+
+    if (restrictPhosphorus) {
+      const subLabel =
+        effectiveRenal === "drc_dialise"
+          ? "o acompanhamento proteico leve (baixo fósforo)"
+          : "a geleia sem açúcar (baixo fósforo)";
+      rewriteText((txt) =>
+        txt
+          .replace(/a chia e as castanhas picadas/gi, "a fruta picada e a geleia sem açúcar")
+          .replace(/a aveia e a chia/gi, "a aveia e a geleia sem açúcar")
+          .replace(/a pasta de amendoim/gi, subLabel)
+          .replace(/da porção medida de castanhas\/amendoim/gi, `de ${subLabel}`)
+          .replace(/as castanhas/gi, subLabel)
+          .replace(/chia/gi, "geleia sem açúcar")
+      );
+    }
+
     if (restrictPotassium) {
-      const replaceLowKText = (txt) =>
-        String(txt)
+      rewriteText((txt) =>
+        txt
           .replace(/banana/gi, "maçã ou pera (baixo potássio)")
           .replace(/mamão/gi, "abacaxi ou maçã")
-          .replace(/abacate/gi, "pera ou maçã");
-      adaptedSteps = adaptedSteps.map(replaceLowKText);
-      adaptedNotes = replaceLowKText(adaptedNotes);
+          .replace(/abacate/gi, "pera ou maçã")
+          .replace(/rodelas de tomate/gi, "pepino e ervas suaves")
+          .replace(/salada de alface e tomate/gi, "salada de alface, pepino e cenoura ralada")
+          .replace(/tomate picado/gi, "ervas suaves")
+          .replace(/louro e tomate/gi, "louro e ervas suaves")
+          .replace(/molho de tomate natural|molho de tomate caseiro/gi, "caldo leve de ervas naturais")
+          .replace(/a batata descascada/gi, "a batata descascada, picada e cozida em água abundante (descartando a água)")
+      );
+    }
+
+    if (restrictions.includes("sem_gluten")) {
+      rewriteText((txt) => txt.replace(/aveia(?! certificada)/gi, "aveia certificada sem glúten"));
     }
 
     return {
@@ -1158,8 +1356,18 @@ window.DietEngine = (function () {
       }
     }
 
+    const convertedToEggWhite = scaledIngredients.some((i) => /^Clara de ovo cozida ou mexida$/i.test(i.name));
+    const finalSteps = convertedToEggWhite
+      ? (recipe.steps || []).map((s) =>
+          String(s)
+            .replace(/os 2 ovos|os ovos|o ovo/gi, "a clara de ovo")
+            .replace(/dos ovos/gi, "da clara de ovo")
+        )
+      : recipe.steps;
+
     return {
       ...recipe,
+      steps: finalSteps,
       ingredients: scaledIngredients,
       macros
     };
@@ -1198,6 +1406,27 @@ window.DietEngine = (function () {
       return (grams / 1000).toFixed(2).replace(".", ",") + " kg";
     }
     return Math.round(grams) + " g";
+  }
+
+  function formatShoppingQty(shopName, grams) {
+    const base = formatQuantity(grams);
+    if (shopName === "Ovos de galinha") {
+      const units = Math.max(1, Math.round(grams / 50));
+      return `${base} (~${units} ${units === 1 ? "ovo" : "ovos"})`;
+    }
+    if (shopName === "Banana prata") {
+      const units = Math.max(1, Math.round(grams / 90));
+      return `${base} (~${units} unid.)`;
+    }
+    if (shopName === "Maçã") {
+      const units = Math.max(1, Math.round(grams / 130));
+      return `${base} (~${units} unid.)`;
+    }
+    if (/^Iogurte natural/i.test(shopName)) {
+      const pots = Math.max(1, Math.round(grams / 170));
+      return `${base} (~${pots} ${pots === 1 ? "pote" : "potes"})`;
+    }
+    return base;
   }
 
   function getShoppingName(rawName) {
@@ -1330,7 +1559,7 @@ window.DietEngine = (function () {
         if (!grouped[item.sector]) grouped[item.sector] = [];
         grouped[item.sector].push({
           ...item,
-          displayQty: formatQuantity(item.totalGrams)
+          displayQty: formatShoppingQty(item.name, item.totalGrams)
         });
       }
       return sectorsOrder
@@ -1648,6 +1877,7 @@ window.DietEngine = (function () {
           timeStr: slot.timeStr,
           locationLabel: slot.locationLabel,
           atWork: slot.atWork,
+          rushedMorning: Boolean(slot.rushedMorning),
           category: slot.category,
           share: slot.share,
           isOptional: Boolean(slot.isOptional),
@@ -1703,7 +1933,10 @@ window.DietEngine = (function () {
 
     const arm = (plan.profile && plan.profile.armazenamento_trabalho) || "geladeira_micro";
     let pool = basePool;
-    if (meal.atWork) {
+    if (meal.rushedMorning) {
+      const fastBreakfast = basePool.filter((r) => r.prepMinutes <= 8);
+      if (fastBreakfast.length > 0) pool = fastBreakfast;
+    } else if (meal.atWork) {
       if (meal.category === "principal") {
         if (arm === "mochila_sem_geladeira") {
           const filtered = basePool.filter((r) => r.portableRoomTemp || !r.badForWorkMarmita);

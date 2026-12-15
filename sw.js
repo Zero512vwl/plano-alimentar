@@ -1,12 +1,12 @@
-const CACHE_NAME = "plano-alimentar-cache-v18";
+const CACHE_NAME = "plano-alimentar-cache-v19";
 const ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=18",
-  "./recipes.js?v=18",
-  "./engine.js?v=18",
-  "./app.js?v=18",
-  "./manifest.json?v=18",
+  "./styles.css?v=19",
+  "./recipes.js?v=19",
+  "./engine.js?v=19",
+  "./app.js?v=19",
+  "./manifest.json?v=19",
   "./icon.svg"
 ];
 
@@ -32,6 +32,7 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+  if (new URL(event.request.url).origin !== self.location.origin) return;
   event.respondWith(
     fetch(event.request)
       .then((response) => {

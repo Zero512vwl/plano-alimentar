@@ -770,7 +770,7 @@ h3 {
 
 .metrics-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-sm);
 }
 
@@ -792,10 +792,23 @@ h3 {
 
 .metric-box {
   background-color: var(--bg-subtle);
-  border: none;
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-inset);
   padding: var(--space-sm) var(--space-md);
+}
+
+.metric-box.is-warn {
+  background-color: var(--bg-warn-soft);
+  border-color: var(--accent-warm);
+}
+
+.metric-box.is-warn .metric-value {
+  color: var(--accent-warm-text);
+}
+
+.metric-box.is-warn .progress-fill {
+  background-color: var(--accent-warm-text);
 }
 
 .metric-label {
@@ -1180,6 +1193,7 @@ h3 {
 .shopping-controls {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-sm);
 }
 
