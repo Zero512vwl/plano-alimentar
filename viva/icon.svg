@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" role="img" aria-label="Viva">
+  <rect width="108" height="108" rx="26" fill="#185c4a"/>
+  <path fill="#c4ed9b" d="M54 84Q52 40 88 27Q87 67 54 84"/>
+  <path fill="#fffeed" d="M54 84Q23 72 20 32Q52 40 54 84"/>
+  <circle cx="51" cy="32" r="9" fill="#ffcb79"/>
+</svg>

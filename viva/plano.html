@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="form-action 'none'; base-uri 'none'; object-src 'none'; connect-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#1d4ed8">
+  <meta name="description" content="Gerador gratuito de plano alimentar semanal com cálculo de calorias, receitas práticas, lista de compras por setor e exportação em PDF.">
+  <title>Viva · Meu plano alimentar</title>
+  <script src="./viva.js"></script>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem(planKeys.theme);
+        if (saved === "light" || saved === "dark") {
+          document.documentElement.dataset.mode = saved;
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Ir para o conteúdo principal</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand-block">
+        <a class="brand-title" href="./index.html">← Viva · Hoje</a>
+        <span class="brand-sub">Cardápio semanal, receitas e compras</span>
+      </div>
+      <div class="header-toolbar">
+        <button type="button" class="btn btn-secondary btn-small" id="btn-theme-toggle" aria-label="Alternar entre tema claro e escuro">Tema claro</button>
+        <div class="header-actions" id="header-actions" hidden>
+          <button type="button" class="btn btn-secondary" id="btn-edit-profile">Alterar dados</button>
+          <button type="button" class="btn btn-primary" id="btn-export-pdf">Salvar em PDF</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="container main-shell">
+    <aside id="reminder" class="no-print" role="status"></aside>
+    <!-- TELA 1: FORMULÁRIO DE ANAMNESE -->
+    <section id="intake-section" class="intake-section" aria-labelledby="intake-heading">
+      <div class="hero-intro">
+        <h1 id="intake-heading">Monte seu plano alimentar da semana</h1>
+        <p class="hero-lead">Preencha seus dados abaixo para calcular calorias, cardápio prático com reaproveitamento de preparos, lista de compras por setor e PDF pronto para imprimir.</p>
+      </div>
+
+      <div class="intake-tabs" role="tablist" aria-label="Etapas do preenchimento">
+        <button type="button" class="tab-btn is-active" id="intake-tab-btn-1" data-intake-tab="intake-step-1" role="tab" aria-selected="true">1. Dados, rotina e restrições</button>
+        <button type="button" class="tab-btn" id="intake-tab-btn-2" data-intake-tab="intake-step-2" role="tab" aria-selected="false">2. Alimentos que não gosta <span id="dislikes-badge" class="badge-count" hidden>0</span></button>
+      </div>
+
+      <form id="anamnese-form" class="anamnese-form" novalidate>
+        <div id="form-error" class="form-error" role="alert" tabindex="-1" hidden></div>
+
+        <div id="intake-step-1" class="intake-panel is-active">
+          <fieldset class="form-group-card">
+            <legend>1. Seus dados e objetivo</legend>
+            <div class="form-grid">
+              <div class="field">
+                <label for="nome">Seu nome</label>
+                <input type="text" id="nome" name="nome" placeholder="Ex.: Maria ou João" required>
+              </div>
+
+              <div class="field">
+                <label for="objetivo">Objetivo principal</label>
+                <select id="objetivo" name="objetivo" required>
+                  <option value="emagrecimento">Emagrecimento</option>
+                  <option value="recomposicao">Recomposição corporal</option>
+                  <option value="manutencao">Manutenção e saúde</option>
+                  <option value="hipertrofia">Ganho de massa muscular</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="sexo">Sexo biológico</label>
+                <select id="sexo" name="sexo" required>
+                  <option value="F">Feminino</option>
+                  <option value="M">Masculino</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="idade">Idade (anos)</label>
+                <input type="number" id="idade" name="idade" min="16" max="100" value="45" required>
+              </div>
+
+              <div class="field">
+                <label for="peso">Peso atual (kg)</label>
+                <input type="number" id="peso" name="peso" min="35" max="250" step="0.1" value="72" required>
+              </div>
+
+              <div class="field">
+                <label for="altura">Altura (cm)</label>
+                <input type="number" id="altura" name="altura" min="130" max="220" value="168" required>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset class="form-group-card">
+            <legend>2. Rotina de trabalho, cozinha e refeições</legend>
+            <div class="work-toggle-row">
+              <label class="check-pill">
+                <input type="checkbox" id="trabalha_atualmente" name="trabalha_atualmente">
+                <span>Trabalha atualmente (marque para ativar rotina, horários e comida no trabalho)</span>
+              </label>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="atividade">Nível de atividade física</label>
+                <select id="atividade" name="atividade" required>
+                  <option value="sedentario">Sedentário (sem treino)</option>
+                  <option value="leve" selected>Leve (1 a 2x na semana)</option>
+                  <option value="moderado">Moderado (3 a 4x na semana)</option>
+                  <option value="intenso">Intenso (5x ou mais)</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="refeicoes">Refeições por dia</label>
+                <select id="refeicoes" name="refeicoes" required>
+                  <option value="3">3 refeições + Ceia opcional</option>
+                  <option value="4" selected>4 refeições + Ceia opcional</option>
+                  <option value="5">5 refeições + Ceia opcional</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="variacao">Preferência de praticidade</label>
+                <select id="variacao" name="variacao">
+                  <option value="variada" selected>Variado (alternar preparos)</option>
+                  <option value="pratica">Prático (repetir e congelar)</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="habilidade">Habilidade na cozinha</label>
+                <select id="habilidade" name="habilidade">
+                  <option value="basica">Básica (preparos rápidos até 15 min)</option>
+                  <option value="intermediaria" selected>Intermediária (dia a dia e marmitas)</option>
+                  <option value="avancada">Boa (gosta de cozinhar tudo)</option>
+                </select>
+              </div>
+
+              <div class="field" id="wrap_rotina_trabalho">
+                <label for="rotina_trabalho">Rotina de trabalho</label>
+                <select id="rotina_trabalho" name="rotina_trabalho" disabled>
+                  <option value="nao_trabalha" selected>Não trabalha (em casa, estudante ou aposentado)</option>
+                  <option value="casa">Não trabalha fora (Home office / horário flexível)</option>
+                  <option value="fora_meio_periodo">Trabalha fora meio período</option>
+                  <option value="fora_dia_todo">Trabalha fora o dia inteiro</option>
+                </select>
+              </div>
+
+              <div class="field" id="wrap_armazenamento_trabalho">
+                <label for="armazenamento_trabalho">Comida no trabalho</label>
+                <select id="armazenamento_trabalho" name="armazenamento_trabalho" disabled>
+                  <option value="em_casa" selected>Não leva comida (faz as refeições em casa)</option>
+                  <option value="geladeira_micro">Tem geladeira e micro-ondas</option>
+                  <option value="so_geladeira">Só geladeira ou bolsa térmica</option>
+                  <option value="mochila_sem_geladeira">Sem geladeira (leva na mochila)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="schedule-adjuster">
+              <div class="schedule-header-row">
+                <p class="field-hint sub-group-hint">Defina seus horários livremente (arraste as barras ou digite qualquer horário exato das 00:00 às 23:59):</p>
+              </div>
+
+              <div class="time-sliders-grid">
+                <div class="slider-field">
+                  <div class="slider-label-row">
+                    <label for="hora_acorda">Acorda às</label>
+                    <input type="time" id="time_hora_acorda" class="slider-time-input" value="06:00" aria-label="Horário exato que acorda">
+                  </div>
+                  <input type="range" id="hora_acorda" name="hora_acorda" min="0" max="23.75" step="0.25" value="6">
+                </div>
+
+                <div class="slider-field" id="wrap_trabalho_inicio">
+                  <div class="slider-label-row">
+                    <label for="trabalho_inicio">Início do trabalho</label>
+                    <input type="time" id="time_trabalho_inicio" class="slider-time-input" value="07:00" aria-label="Horário exato de início do trabalho">
+                  </div>
+                  <input type="range" id="trabalho_inicio" name="trabalho_inicio" min="0" max="23.75" step="0.25" value="7">
+                </div>
+
+                <div class="slider-field" id="wrap_trabalho_fim">
+                  <div class="slider-label-row">
+                    <label for="trabalho_fim">Saída do trabalho</label>
+                    <input type="time" id="time_trabalho_fim" class="slider-time-input" value="17:00" aria-label="Horário exato de saída do trabalho">
+                  </div>
+                  <input type="range" id="trabalho_fim" name="trabalho_fim" min="0" max="23.75" step="0.25" value="17">
+                </div>
+
+                <div class="slider-field" id="wrap_hora_treino">
+                  <div class="slider-label-row">
+                    <label for="hora_treino">Horário do treino</label>
+                    <input type="time" id="time_hora_treino" class="slider-time-input" value="18:00" aria-label="Horário exato do treino">
+                  </div>
+                  <input type="range" id="hora_treino" name="hora_treino" min="0" max="23.75" step="0.25" value="18">
+                </div>
+
+                <div class="slider-field">
+                  <div class="slider-label-row">
+                    <label for="hora_dorme">Dorme às</label>
+                    <input type="time" id="time_hora_dorme" class="slider-time-input" value="22:30" aria-label="Horário exato que dorme">
+                  </div>
+                  <input type="range" id="hora_dorme" name="hora_dorme" min="0" max="23.75" step="0.25" value="22.5">
+                </div>
+              </div>
+
+              <div id="schedule-preview-strip" class="schedule-preview-strip" aria-live="polite"></div>
+            </div>
+          </fieldset>
+
+          <fieldset class="form-group-card">
+            <legend>3. Restrições alimentares e condições de saúde</legend>
+            <p class="field-hint">Marque alergias, intolerâncias ou condições clínicas. O motor aplicará as diretrizes nutricionais automaticamente.</p>
+            <div class="checkbox-grid">
+              <label class="check-pill">
+                <input type="checkbox" name="restricoes" value="sem_lactose">
+                <span>Sem lactose / leite</span>
+              </label>
+              <label class="check-pill">
+                <input type="checkbox" name="restricoes" value="sem_gluten">
+                <span>Sem glúten</span>
+              </label>
+              <label class="check-pill">
+                <input type="checkbox" name="restricoes" value="sem_carne_vermelha">
+                <span>Sem carne vermelha</span>
+              </label>
+              <label class="check-pill">
+                <input type="checkbox" name="restricoes" value="sem_peixe">
+                <span>Sem peixe / frutos do mar</span>
+              </label>
+              <label class="check-pill">
+                <input type="checkbox" name="restricoes" value="sem_ovo">
+                <span>Sem ovo</span>
+              </label>
+              <label class="check-pill">
+                <input type="checkbox" name="restricoes" value="vegetariano">
+                <span>Vegetariano (sem carnes)</span>
+              </label>
+            </div>
+
+            <p class="field-hint sub-group-hint">Condições de saúde e doenças (opcional: adapta ingredientes e diretrizes):</p>
+            <div class="checkbox-grid">
+              <label class="check-pill">
+                <input type="checkbox" name="doencas" value="diabetes">
+                <span>Diabetes ou Pré-diabetes</span>
+              </label>
+              <label class="check-pill">
+                <input type="checkbox" name="doencas" value="hipertensao">
+                <span>Hipertensão (Pressão alta)</span>
+              </label>
+              <label class="check-pill">
+                <input type="checkbox" name="doencas" value="colesterol">
+                <span>Colesterol ou Triglicérides alto</span>
+              </label>
+              <label class="check-pill">
+                <input type="checkbox" name="doencas" value="gastrite_refluxo">
+                <span>Gastrite ou Refluxo</span>
+              </label>
+              <label class="check-pill">
+                <input type="checkbox" name="doencas" value="acido_urico">
+                <span>Ácido úrico alto / Gota</span>
+              </label>
+              <label class="check-pill">
+                <input type="checkbox" name="doencas" value="hipotireoidismo">
+                <span>Hipotireoidismo</span>
+              </label>
+              <label class="check-pill">
+                <input type="checkbox" name="doencas" value="renal_alerta" id="chk_renal_alerta">
+                <span>Doença renal crônica</span>
+              </label>
+            </div>
+
+            <div class="renal-stage-box" id="wrap_nivel_renal">
+              <div class="field">
+                <label for="nivel_renal">Estágio / Nível da Doença Renal Crônica (adapta proteína, potássio, fósforo e sódio conforme a fase):</label>
+                <select id="nivel_renal" name="nivel_renal">
+                  <option value="nenhuma" selected>Não possui doença renal</option>
+                  <option value="drc_leve">Estágios 1 e 2 (Leve: proteína controlada 0,8 a 1,0 g/kg e baixo sódio)</option>
+                  <option value="drc_conservador">Estágios 3a e 3b Conservador (Moderada: proteína reduzida 0,6 a 0,8 g/kg e controle de fósforo)</option>
+                  <option value="drc_avancada">Estágios 4 e 5 Pré-Diálise (Avançada: proteína 0,6 g/kg e restrição rigorosa de potássio e fósforo)</option>
+                  <option value="drc_dialise">Estágio 5 em Diálise ou Hemodiálise (Reposição proteica 1,2 g/kg com restrição de potássio, fósforo e líquidos)</option>
+                </select>
+              </div>
+            </div>
+          </fieldset>
+
+          <div class="form-nav-row">
+            <button type="button" class="btn btn-secondary" id="btn-go-step-2">Próximo: O que não gosto de comer</button>
+            <button type="submit" class="btn btn-primary">Gerar plano direto</button>
+          </div>
+        </div>
+
+        <div id="intake-step-2" class="intake-panel" hidden>
+          <fieldset class="form-group-card">
+            <legend>O que você não gosta de comer?</legend>
+            <p class="field-hint">Pesquise e marque os alimentos comuns que você prefere evitar. O cardápio será montado sem eles.</p>
+
+            <div class="food-search-bar">
+              <div class="field">
+                <label for="food-search">Pesquisar alimento</label>
+                <input type="search" id="food-search" placeholder="Digite para filtrar: ex. mamão, frango, brócolis, aveia">
+              </div>
+              <div class="food-search-meta">
+                <span id="food-selected-summary" class="shopping-progress">0 selecionados</span>
+                <button type="button" class="btn btn-secondary btn-small" id="btn-clear-dislikes">Limpar seleção</button>
+              </div>
+            </div>
+
+            <div id="dislikes-picker" class="dislikes-picker" aria-live="polite"></div>
+
+            <div class="field field-full">
+              <label for="aversoes">Outro alimento que não está na lista (opcional, separado por vírgula)</label>
+              <input type="text" id="aversoes" name="aversoes" placeholder="Ex.: coentro, quiabo, berinjela">
+            </div>
+          </fieldset>
+
+          <div class="clinical-note" role="note">
+            <strong>Aviso importante:</strong> este aplicativo organiza um cardápio educativo com base nas tabelas nutricionais TACO/TBCA e USDA. Não substitui consulta médica ou nutricional presencial caso você tenha condições clínicas específicas ou use medicamentos contínuos.
+          </div>
+
+          <div class="form-nav-row">
+            <button type="button" class="btn btn-secondary" id="btn-back-step-1">Voltar para dados</button>
+            <button type="submit" class="btn btn-primary btn-large">Gerar meu plano alimentar</button>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <!-- TELA 2: PAINEL DO PLANO GERADO -->
+    <section id="plan-section" class="plan-section" hidden aria-labelledby="plan-heading">
+      <!-- Cabeçalho de impressão (aparece só no PDF) -->
+      <div class="print-only-header">
+        <h1>Plano Alimentar Semanal</h1>
+        <p id="print-subtitle"></p>
+      </div>
+
+      <div class="plan-top-bar">
+        <div>
+          <h1 id="plan-heading">Seu plano semanal</h1>
+          <p id="plan-profile-summary" class="plan-summary-text"></p>
+        </div>
+      </div>
+
+      <!-- Resumo de Metas vs Média Real -->
+      <section class="targets-section" aria-label="Metas diárias de calorias e nutrientes">
+        <div class="metrics-grid" id="metrics-grid"></div>
+        <p class="transparency-note" id="transparency-note"></p>
+        <div id="clinical-guidelines-banner" class="guidelines-banner" hidden></div>
+      </section>
+
+      <!-- Navegação por abas (ocultada na impressão) -->
+      <nav class="tab-nav no-print" role="tablist" aria-label="Seções do plano alimentar">
+        <button type="button" class="tab-btn is-active" data-tab="tab-cardapio" role="tab" aria-selected="true">Cardápio da semana</button>
+        <button type="button" class="tab-btn" data-tab="tab-receitas" role="tab" aria-selected="false">Receitas e preparo</button>
+        <button type="button" class="tab-btn" data-tab="tab-congelados" role="tab" aria-selected="false">Lotes e freezer</button>
+        <button type="button" class="tab-btn" data-tab="tab-compras" role="tab" aria-selected="false">Lista de compras</button>
+      </nav>
+
+      <!-- ABA 1: CARDÁPIO -->
+      <section id="tab-cardapio" class="tab-panel is-active">
+        <div class="day-selector no-print" id="day-selector" role="tablist" aria-label="Dias da semana"></div>
+        <div id="day-detail-container" class="day-detail-container"></div>
+        <!-- Visão completa dos 7 dias usada apenas na impressão/PDF -->
+        <div id="print-all-days" class="print-only-block"></div>
+      </section>
+
+      <!-- ABA 2: RECEITAS -->
+      <section id="tab-receitas" class="tab-panel" hidden>
+        <div class="section-head">
+          <h2>Receitas da semana (quantidades ajustadas para você)</h2>
+          <p class="section-sub">Ingredientes em peso cru ou pronto conforme indicado. Itens marcados como estimativa usam medida caseira padrão.</p>
+        </div>
+        <div id="recipes-container" class="recipes-grid"></div>
+      </section>
+
+      <!-- ABA 3: CONGELADOS -->
+      <section id="tab-congelados" class="tab-panel" hidden>
+        <div class="section-head">
+          <h2>Preparos em lote para congelar</h2>
+          <p class="section-sub">Cozinhe uma vez, separe em potes por porção e descongele conforme os dias do cardápio.</p>
+        </div>
+        <div id="freezer-container" class="freezer-list"></div>
+      </section>
+
+      <!-- ABA 4: LISTA DE COMPRAS -->
+      <section id="tab-compras" class="tab-panel" hidden>
+        <div class="section-head shopping-head">
+          <div>
+            <h2>Lista de compras da semana</h2>
+            <p class="section-sub">Quantidades somadas em peso de compra, separadas por setor. Suas marcações ficam salvas neste aparelho.</p>
+          </div>
+          <div class="shopping-controls no-print">
+            <span id="shopping-progress" class="shopping-progress">0 de 0 marcados</span>
+            <button type="button" class="btn btn-primary btn-small" id="btn-copy-shopping">Copiar para WhatsApp</button>
+            <button type="button" class="btn btn-secondary btn-small" id="btn-clear-checks">Limpar marcações</button>
+          </div>
+        </div>
+        <div class="progress-track shopping-progress-track no-print" aria-hidden="true">
+          <div class="progress-fill" id="shopping-progress-bar"></div>
+        </div>
+        <div id="shopping-container" class="shopping-columns"></div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="site-footer no-print">
+    <div class="container footer-inner">
+      <p>Referências nutricionais: TACO/TBCA e USDA. Os dados preenchidos ficam salvos apenas no seu próprio navegador.</p>
+    </div>
+  </footer>
+
+  <script src="./recipes.js"></script>
+  <script src="./engine.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
