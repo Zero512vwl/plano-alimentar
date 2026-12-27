@@ -1,5 +1,5 @@
 const PREFIX = 'viva:' + self.registration.scope + ':';
-const CACHE = PREFIX + '2';
+const CACHE = PREFIX + '3';
 const ASSETS = [
   './', './index.html', './plano.html', './hoje.css', './styles.css',
   './viva.js', './hoje.js', './app.js', './engine.js', './recipes.js',

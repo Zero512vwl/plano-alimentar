@@ -1606,7 +1606,9 @@ window.DietEngine = (function () {
       .filter(Boolean);
     const dislikes = Array.from(new Set([...selectedDislikes, ...typedDislikes]));
 
-    const bank = window.RECIPE_BANK || [];
+    // As novas receitas ainda não passaram por revisão para perfis clínicos.
+    const clinico = doencas.length > 0 || renalStage !== "nenhuma";
+    const bank = (window.RECIPE_BANK || []).filter(r => !clinico || !r.usoGeral);
     const clinicalWarnings = [];
     const buildNeutralSafeFallback = (cat) => {
       const isLowK = renalStage === "drc_avancada" || renalStage === "drc_dialise";
@@ -1674,7 +1676,16 @@ window.DietEngine = (function () {
     const isPratica = profile.variacao === "pratica";
 
     function capPool(list, maxSolid, maxWhey) {
-      if (!isPratica) return list;
+      if (!isPratica) {
+        // Embaralhe só as opções filtradas, sem alterar o catálogo ou o plano salvo.
+        if (!clinico) {
+          for (let i = list.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [list[i], list[j]] = [list[j], list[i]];
+          }
+        }
+        return list;
+      }
       const solids = list.filter((r) => !(r.tags || []).includes("whey")).slice(0, maxSolid);
       const wheys = list.filter((r) => (r.tags || []).includes("whey")).slice(0, maxWhey);
       return [...solids, ...wheys];

@@ -1166,3 +1166,191 @@ window.RECIPE_BANK = [
     notes: "Pré-treino 100% vegetal, sem glúten, sem lactose, sem ovo e de baixíssimo potássio/fósforo."
   }
 ];
+
+// Reutiliza os valores por 100 g e os fatores de compra do catálogo base.
+(() => {
+  const base = new Map(window.RECIPE_BANK.flatMap(r => r.ingredients.map(i => [i.name, i])));
+  const alimentos = {
+    ovo: "Ovo de galinha inteiro",
+    mamao: "Mamão formosa",
+    azeite: "Azeite de oliva",
+    goma: "Goma de tapioca hidratada",
+    queijo: "Queijo minas frescal",
+    maca: "Maçã fuji",
+    frango: "Frango desfiado cozido (base lote)",
+    banana: "Banana prata",
+    cuscuz: "Cuscuz de milho cozido (flocão)",
+    aveia: "Aveia em flocos",
+    chia: "Semente de chia",
+    pao: "Pão de forma integral",
+    morango: "Morango fresco",
+    soja: "Bebida de soja sem açúcar (ou leite vegetal)",
+    pasta: "Pasta de amendoim integral",
+    salada: "Tomate e alface (salada)",
+    file: "Peito de frango grelhado (peso pronto)",
+    arroz: "Arroz branco cozido",
+    carioca: "Feijão carioca cozido",
+    legumes: "Cenoura e vagem refogadas",
+    patinho: "Patinho moído refogado (peso pronto)",
+    batata: "Batata inglesa cozida (para purê)",
+    doce: "Batata-doce cozida ou assada",
+    brocolis: "Brócolis cozido",
+    peixe: "Filé de tilápia assado",
+    preto: "Feijão preto cozido",
+    abobrinha: "Abobrinha grelhada",
+    carne: "Patinho em cubos cozido na pressão",
+    abobora: "Abóbora cabotiá cozida",
+    grao: "Grão-de-bico cozido refogado",
+    lentilha: "Lentilha cozida",
+    cacau: "Cacau em pó 100%",
+    abacate: "Abacate maduro",
+    iogurte: "Iogurte natural desnatado (0% gordura)",
+    tofu: "Tofu firme natural",
+    geleia: "Geleia de fruta sem açúcar",
+  };
+  const restricoes = {
+    pao: 'gluten', aveia: 'gluten', queijo: 'lactose', iogurte: 'lactose', ovo: 'ovo',
+    carne: 'carne_vermelha', patinho: 'carne_vermelha', peixe: 'peixe', frango: 'frango', file: 'frango'
+  };
+
+  function incluir(category, id, name, minutos, porcoes, preparo) {
+    const tags = [...new Set(Object.keys(porcoes).map(k => restricoes[k]).filter(Boolean))];
+    if (!tags.some(t => ['carne_vermelha', 'peixe', 'frango'].includes(t))) tags.push('vegetariano');
+    const ingredients = Object.entries(porcoes).map(([key, grams]) => {
+      const {unitHint, ...item} = base.get(alimentos[key]);
+      return {...item, grams, role: 'core'};
+    });
+    window.RECIPE_BANK.push({
+      id: 'viva-' + id, category, name, tags, ingredients, prepTime: minutos + ' min',
+      freezable: false, thawNote: 'Prepare para servir na hora.',
+      steps: preparo.match(/[^.]+\./g).map(s => s.trim()),
+      notes: 'O tempo considera os ingredientes já cozidos ou assados quando indicado na lista.',
+      usoGeral: true
+    });
+  }
+
+  incluir('cafe', 'torrada-verde', 'Torradas com creme de abacate e ovo', 12, {pao: 60, abacate: 70, ovo: 100},
+    'Cozinhe os ovos até a gema firmar e fatie. Amasse o abacate sobre o pão torrado e cubra com as fatias.');
+  incluir('cafe', 'cuscuz-tofu', 'Cuscuz com tofu mexido e abobrinha', 10, {cuscuz: 150, tofu: 130, abobrinha: 80, azeite: 5},
+    'Esfarele o tofu e doure no azeite. Junte a abobrinha em cubos e o cuscuz soltinho e aqueça bem.');
+  incluir('cafe', 'barquinha', 'Barquinhas de mamão com creme de morango', 5, {mamao: 180, morango: 80, iogurte: 170, chia: 10, aveia: 25},
+    'Retire as sementes do mamão. Amasse os morangos com iogurte, recheie a cavidade e salpique aveia e chia.');
+  incluir('cafe', 'rosti', 'Rösti de batata-doce com minas', 12, {doce: 180, queijo: 60, ovo: 50, azeite: 4},
+    'Rale a batata fria e misture com o ovo. Faça duas camadas na frigideira untada com queijo no meio e doure dos dois lados até o ovo cozinhar.');
+  incluir('cafe', 'aveia-salgada', 'Aveia cremosa com ovo e brócolis', 10, {aveia: 45, ovo: 100, brocolis: 90, queijo: 30},
+    'Cozinhe a aveia em água até engrossar. Incorpore os ovos batidos e mexa até cozinhar por completo. Junte o brócolis picado e o queijo.');
+  incluir('cafe', 'tapioca-banana', 'Tapioca de banana dourada com pasta de amendoim', 8, {goma: 60, banana: 90, pasta: 25},
+    'Doure a banana em rodelas numa frigideira antiaderente e reserve. Peneire a goma, aqueça até unir e recheie com a pasta e a banana.');
+  incluir('cafe', 'pao-grao', 'Sanduíche de pasta de grão-de-bico e salada', 6, {pao: 70, grao: 110, salada: 70, azeite: 5},
+    'Bata o grão com azeite e um pouco de água até obter uma pasta. Passe no pão e intercale tomate e alface.');
+  incluir('cafe', 'bolinho-maca', 'Bolinhos de maçã na frigideira', 12, {maca: 130, ovo: 100, aveia: 45, azeite: 3},
+    'Rale a maçã e misture com ovos batidos e aveia. Doure pequenas colheradas na frigideira untada, virando até o centro ficar cozido.');
+  incluir('cafe', 'arroz-doce', 'Arroz cremoso de soja com banana e chia', 10, {arroz: 130, soja: 200, banana: 90, chia: 10},
+    'Ferva o arroz com a bebida de soja e a banana amassada. Mexa até ficar cremoso e finalize com chia.');
+  incluir('cafe', 'milho-carne', 'Cuscuz na chapa com patinho e minas', 10, {cuscuz: 150, patinho: 90, queijo: 35},
+    'Espalhe o cuscuz em frigideira antiaderente e pressione com uma espátula. Cubra com a carne quente e o queijo esfarelado e tampe até aquecer.');
+  incluir('cafe', 'panqueca-cab', 'Panquecas de cabotiá e cacau', 14, {abobora: 130, aveia: 45, ovo: 100, cacau: 6},
+    'Bata a abóbora amassada com os ovos, a aveia e o cacau. Cozinhe discos pequenos em fogo baixo dos dois lados até firmarem por dentro.');
+  incluir('cafe', 'pao-morango', 'Rabanada de frigideira com morangos', 10, {pao: 65, ovo: 100, morango: 120, iogurte: 90},
+    'Passe o pão nos ovos batidos e doure em frigideira antiaderente até cozinhar todo o ovo. Sirva com morangos amassados no iogurte.');
+
+  incluir('principal', 'arroz-lentilha', 'Arroz com lentilha, abobrinha e tofu crocante', 15, {arroz: 130, lentilha: 130, tofu: 130, abobrinha: 100, azeite: 6},
+    'Seque o tofu e doure em cubos no azeite. Misture o arroz e a lentilha quentes com a abobrinha e distribua o tofu por cima.');
+  incluir('principal', 'caldo-preto', 'Caldo de feijão preto com frango e cubos de batata', 12, {preto: 180, frango: 110, batata: 140, azeite: 5},
+    'Bata o feijão com água quente e metade da batata. Ferva com o frango e a batata restante em cubos e finalize com azeite.');
+  incluir('principal', 'travessa-peixe', 'Tilápia sob crosta de purê de cabotiá', 20, {peixe: 150, abobora: 190, queijo: 35, arroz: 120},
+    'Disponha o peixe em lascas sobre o arroz. Cubra com a abóbora amassada e o queijo ralado e gratine em forno quente até borbulhar.');
+  incluir('principal', 'tacos', 'Tacos de tapioca com carne e feijão preto', 14, {goma: 85, patinho: 110, preto: 80, abacate: 50, salada: 70},
+    'Faça discos pequenos de tapioca em frigideira seca. Recheie com feijão amassado, patinho quente, salada picada e abacate em cubos.');
+  incluir('principal', 'salada-grao', 'Salada de grão-de-bico com tilápia e batata', 8, {grao: 140, peixe: 130, batata: 120, salada: 100, azeite: 6},
+    'Corte a batata em cubos e misture com o grão e o azeite. Acrescente lascas de peixe e distribua sobre a salada.');
+  incluir('principal', 'fritada', 'Fritada de legumes e arroz com queijo minas', 15, {arroz: 140, ovo: 150, queijo: 40, legumes: 100, azeite: 4},
+    'Misture os ovos batidos com arroz, legumes e queijo em cubos. Cozinhe em frigideira untada e tampada em fogo baixo, virando para firmar o centro.');
+  incluir('principal', 'sopa-laranja', 'Sopa de abóbora com lentilha e frango', 12, {abobora: 200, lentilha: 140, frango: 100, azeite: 6},
+    'Bata a cabotiá com água e metade da lentilha. Aqueça com o restante dos grãos e o frango até ferver e regue com azeite.');
+  incluir('principal', 'bolinho-arroz', 'Bolinhos de arroz e brócolis com feijão carioca', 20, {arroz: 140, brocolis: 90, ovo: 100, aveia: 25, carioca: 130, azeite: 5},
+    'Amasse o arroz com o brócolis picado, a aveia e os ovos. Doure porções achatadas no azeite até cozinhar o centro e sirva com o feijão quente.');
+  incluir('principal', 'batata-recheada', 'Batata-doce recheada com patinho e brócolis', 12, {doce: 200, patinho: 120, brocolis: 100, queijo: 30},
+    'Abra a batata ao meio e escave um pouco da polpa. Misture a polpa com a carne e o brócolis picado, recheie e aqueça com queijo por cima.');
+  incluir('principal', 'baiao', 'Baião de feijão carioca com carne de panela e minas', 10, {arroz: 120, carioca: 120, carne: 100, queijo: 35, abobrinha: 90},
+    'Desfie a carne e aqueça com o feijão e um pouco do caldo. Incorpore arroz e abobrinha e termine com cubos de queijo.');
+  incluir('principal', 'hamburguer-grao', 'Hambúrguer de grão-de-bico com molho de iogurte', 20, {grao: 160, aveia: 30, pao: 60, iogurte: 60, salada: 80, azeite: 5},
+    'Amasse os grãos com a aveia e um pouco de água. Modele discos e doure no azeite. Monte no pão com o iogurte e a salada.');
+  incluir('principal', 'pure-duplo', 'Purê de batata e tofu com brócolis', 12, {batata: 180, tofu: 180, brocolis: 120, azeite: 8, lentilha: 100},
+    'Processe a batata com tofu e um pouco de água quente. Aqueça mexendo e sirva com brócolis e lentilhas salteados no azeite.');
+  incluir('principal', 'milho-peixe', 'Cuscuz de milho com tilápia e legumes', 10, {cuscuz: 170, peixe: 150, legumes: 120, azeite: 6},
+    'Solte o cuscuz com um garfo e salteie no azeite com os legumes. Misture o peixe em lascas e aqueça tampado.');
+  incluir('principal', 'frango-amendoim', 'Frango com molho de amendoim, arroz e brócolis', 12, {file: 130, pasta: 22, arroz: 140, brocolis: 100},
+    'Dilua a pasta de amendoim com água quente até ficar lisa. Envolva as tiras de frango e o brócolis no molho e aqueça. Sirva sobre o arroz.');
+  incluir('principal', 'panqueca-verde', 'Panqueca de brócolis com carne de panela', 15, {brocolis: 100, ovo: 100, goma: 60, carne: 110, azeite: 4},
+    'Triture o brócolis com os ovos e a goma. Cozinhe discos finos dos dois lados na frigideira untada até firmarem e enrole com a carne desfiada quente.');
+  incluir('principal', 'tutu', 'Tutu de feijão com aveia e ovos dourados', 15, {carioca: 180, aveia: 25, ovo: 100, arroz: 90, abobrinha: 100, azeite: 5},
+    'Triture o feijão com água e cozinhe com a aveia até engrossar. Frite os ovos no azeite até a gema firmar e sirva com o tutu, o arroz e a abobrinha.');
+  incluir('principal', 'quibe-lentilha', 'Assado de lentilha e abóbora com tofu', 30, {lentilha: 180, abobora: 160, aveia: 40, tofu: 130, azeite: 5},
+    'Amasse a lentilha com a abóbora e a aveia. Em refratário pequeno, recheie duas camadas dessa massa com tofu esfarelado. Regue com azeite e asse a 200 °C até dourar.');
+  incluir('principal', 'salada-doce', 'Salada morna de batata-doce, frango e abacate', 10, {doce: 160, frango: 120, abacate: 70, salada: 100, grao: 70},
+    'Doure cubos de batata em frigideira antiaderente com o frango e o grão. Sirva sobre a salada com fatias de abacate.');
+  incluir('principal', 'arroz-cremoso', 'Arroz cremoso de cabotiá com carne desfiada', 12, {arroz: 150, abobora: 150, carne: 120, brocolis: 100},
+    'Amasse a abóbora com água quente até obter um creme. Incorpore arroz e carne desfiada e aqueça mexendo. Finalize com o brócolis picado.');
+  incluir('principal', 'escondidinho-preto', 'Escondidinho de feijão preto e batata-doce', 20, {preto: 170, doce: 170, tofu: 130, abobrinha: 90, azeite: 6},
+    'Refogue tofu esfarelado e abobrinha no azeite e junte o feijão escorrido. Cubra com batata amassada e leve ao forno quente até dourar.');
+
+  incluir('lanche', 'pate-abacate', 'Patê de abacate e grão-de-bico com torradas', 6, {abacate: 55, grao: 70, pao: 45},
+    'Triture o grão com o abacate e uma colher de água. Torre o pão em tiras e sirva com o patê.');
+  incluir('lanche', 'trufa', 'Trufas de banana e cacau com aveia', 10, {banana: 75, aveia: 35, cacau: 6, pasta: 12},
+    'Amasse a banana e misture com a pasta e a aveia. Espere absorver a umidade, modele bolinhas e passe no cacau.');
+  incluir('lanche', 'minipizza', 'Minipizza de pão integral com brócolis', 10, {pao: 55, brocolis: 60, queijo: 45},
+    'Pique o brócolis e distribua sobre o pão com queijo ralado. Aqueça na frigideira tampada até a base ficar crocante.');
+  incluir('lanche', 'copo-maca', 'Copo de maçã com farofa de aveia e amendoim', 7, {maca: 120, aveia: 20, pasta: 12, iogurte: 120},
+    'Toste a aveia e misture com a pasta até formar grumos. Alterne camadas de maçã picada e iogurte e termine com a farofa.');
+  incluir('lanche', 'tapioca-tofu', 'Tapioca com creme de tofu e morango', 8, {goma: 50, tofu: 90, morango: 90},
+    'Bata o tofu com metade dos morangos até ficar liso. Aqueça a goma peneirada até unir e recheie com o creme e a fruta restante.');
+  incluir('lanche', 'chips', 'Batata-doce dourada com molho de abacate', 12, {doce: 130, abacate: 55, iogurte: 50},
+    'Corte a batata firme em rodelas e doure numa frigideira antiaderente. Misture abacate amassado com iogurte para acompanhar.');
+  incluir('lanche', 'patinha', 'Bolinho de frango e cabotiá na chapa', 15, {frango: 75, abobora: 110, aveia: 25, azeite: 4},
+    'Misture frango, abóbora bem escorrida e aveia. Modele discos finos e doure de ambos os lados no azeite.');
+  incluir('lanche', 'taca-mamao', 'Creme gelado de mamão com banana e cacau', 5, {mamao: 140, banana: 80, cacau: 5, soja: 100},
+    'Bata as frutas bem geladas com a bebida de soja. Separe uma parte, misture o cacau e alterne os dois cremes numa taça.');
+  incluir('lanche', 'cuscuz-queijo', 'Quadrados de cuscuz com queijo na frigideira', 12, {cuscuz: 100, queijo: 40, ovo: 50},
+    'Misture o cuscuz com ovo batido e queijo ralado. Pressione na frigideira antiaderente e cozinhe dos dois lados até firmar por completo. Corte em quadrados.');
+  incluir('lanche', 'grao-torrado', 'Grão-de-bico crocante com maçã', 30, {grao: 110, azeite: 4, maca: 100},
+    'Seque bem os grãos e misture com azeite. Asse a 200 °C mexendo de vez em quando até ficarem crocantes. Sirva com maçã fatiada.');
+  incluir('lanche', 'rolinho', 'Rolinhos de pão com banana e minas', 8, {pao: 50, banana: 75, queijo: 30},
+    'Achate o pão com um rolo. Enrole com tiras de banana e queijo e doure com a emenda para baixo em frigideira antiaderente.');
+  incluir('lanche', 'pasta-lentilha', 'Pasta de lentilha e abóbora com pão tostado', 8, {lentilha: 85, abobora: 70, pao: 45, azeite: 4},
+    'Processe os legumes com o azeite até formar uma pasta espessa. Espalhe nas fatias de pão tostadas.');
+
+  incluir('ceia', 'sopa-brocolis', 'Creme de brócolis e batata com tofu', 10, {brocolis: 100, batata: 100, tofu: 85},
+    'Bata o brócolis e a batata com água quente. Leve ao fogo com o tofu cortado em cubinhos até ferver.');
+  incluir('ceia', 'pudim-soja', 'Pudim de chia com soja e morango', 35, {chia: 18, soja: 150, morango: 100},
+    'Misture a chia na bebida de soja e mexa novamente após cinco minutos. Gele por meia hora e cubra com morangos amassados.');
+  incluir('ceia', 'maca-creme', 'Maçã recheada com queijo e geleia', 12, {maca: 150, queijo: 40, geleia: 15},
+    'Retire o miolo da maçã e corte em metades. Aqueça tampada com um pouco de água até amaciar e preencha com queijo e geleia.');
+  incluir('ceia', 'chocolate', 'Chocolate quente de aveia e banana', 8, {soja: 180, cacau: 6, aveia: 15, banana: 55},
+    'Bata tudo até desfazer os flocos de aveia. Aqueça em fogo baixo mexendo até engrossar.');
+  incluir('ceia', 'caldo-grao', 'Caldo de grão-de-bico com abobrinha', 10, {grao: 90, abobrinha: 80, azeite: 3},
+    'Bata os grãos com água e leve à fervura. Acrescente a abobrinha em tiras e termine com um fio de azeite.');
+  incluir('ceia', 'mousse-tofu', 'Mousse de tofu e banana com cacau', 5, {tofu: 100, banana: 80, cacau: 5},
+    'Bata o tofu com banana madura até ficar aerado. Peneire o cacau sobre a mistura e bata novamente.');
+  incluir('ceia', 'omelete-abobrinha', 'Omelete enrolada de abobrinha', 10, {ovo: 100, abobrinha: 80, azeite: 3},
+    'Bata os ovos e espalhe em frigideira untada. Assim que estiverem cozidos dos dois lados, cubra com abobrinha e enrole.');
+  incluir('ceia', 'creme-rosa', 'Creme de mamão e morango com chia', 5, {mamao: 120, morango: 80, iogurte: 110, chia: 7},
+    'Bata o mamão com o iogurte gelado. Junte os morangos em cubinhos e finalize com chia.');
+
+  incluir('pre_treino', 'paogeleia', 'Torrada com minas e geleia de frutas', 5, {pao: 55, queijo: 30, geleia: 18},
+    'Toste o pão e espalhe a geleia. Cubra com o queijo em fatias finas.');
+  incluir('pre_treino', 'milho-banana', 'Cuscuz doce com banana aquecida', 6, {cuscuz: 110, banana: 80},
+    'Amasse metade da banana e incorpore ao cuscuz. Aqueça no vapor e sirva com a outra metade em rodelas.');
+  incluir('pre_treino', 'vitamina-rosa', 'Vitamina de morango e banana com soja', 4, {morango: 100, banana: 95, soja: 180},
+    'Bata a fruta picada com a bebida de soja gelada até espumar. Sirva em seguida.');
+  incluir('pre_treino', 'doce-frango', 'Medalhões de batata-doce com frango', 8, {doce: 140, frango: 60},
+    'Corte a batata em rodelas grossas. Aqueça em frigideira tampada com o frango por cima e um pouco de água no fundo.');
+  incluir('pre_treino', 'maca-tapioca', 'Tapioca com compota rápida de maçã', 12, {goma: 55, maca: 120, geleia: 12},
+    'Cozinhe a maçã ralada com um pouco de água e a geleia até ficar macia. Faça o disco de tapioca em frigideira seca e recheie.');
+  incluir('pre_treino', 'papaia', 'Bebida de mamão com aveia e iogurte', 4, {mamao: 150, aveia: 22, iogurte: 140},
+    'Bata o mamão sem sementes com iogurte e aveia. Ajuste a textura com água gelada.');
+  incluir('pre_treino', 'arroz-ovo', 'Discos de arroz com ovo na chapa', 10, {arroz: 110, ovo: 50, azeite: 3},
+    'Amasse bem o arroz e misture com o ovo batido. Faça discos finos e cozinhe na chapa untada até o centro estar firme.');
+  incluir('pre_treino', 'panqueca-morango', 'Panqueca de tapioca com calda de morango', 12, {goma: 45, ovo: 50, morango: 110, geleia: 10},
+    'Aqueça os morangos com geleia até formar uma calda. Bata o ovo com a goma e cozinhe dos dois lados até firmar completamente. Cubra com a calda.');
+})();
