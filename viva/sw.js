@@ -1,9 +1,10 @@
 const PREFIX = 'viva:' + self.registration.scope + ':';
-const CACHE = PREFIX + '1';
+const CACHE = PREFIX + '2';
 const ASSETS = [
   './', './index.html', './plano.html', './hoje.css', './styles.css',
   './viva.js', './hoje.js', './app.js', './engine.js', './recipes.js',
-  './manifest.json', './icon.svg'
+  './manifest.json', './icon.svg', './viva.css', './jakarta.woff2',
+  './trilha.webp', './prato.webp'
 ];
 
 self.addEventListener('install', event => {

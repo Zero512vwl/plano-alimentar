@@ -1,6 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" role="img" aria-label="Viva">
-  <rect width="108" height="108" rx="26" fill="#185c4a"/>
-  <path fill="#c4ed9b" d="M54 84Q52 40 88 27Q87 67 54 84"/>
-  <path fill="#fffeed" d="M54 84Q23 72 20 32Q52 40 54 84"/>
-  <circle cx="51" cy="32" r="9" fill="#ffcb79"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="Viva">
+  <path d="M2 12C18 12 25 20 25 37L24 44C10 41 2 29 2 12Z" fill="#0a946a"/>
+  <path d="M46 5Q23 6 23 34L24 44Q46 38 46 5Z" fill="#60c887"/>
+  <path d="M24 44Q24 24 12 20Q22 27 24 44" fill="#086847"/>
+  <path d="M24 44Q23 22 39 14Q28 24 24 44" fill="#07875e"/>
+  <circle cx="19" cy="8" r="5.5" fill="#ffb855"/>
 </svg>

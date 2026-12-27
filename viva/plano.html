@@ -3,21 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="form-action 'none'; base-uri 'none'; object-src 'none'; connect-src 'self'">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#1d4ed8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#087c59">
   <meta name="description" content="Gerador gratuito de plano alimentar semanal com cálculo de calorias, receitas práticas, lista de compras por setor e exportação em PDF.">
   <title>Viva · Meu plano alimentar</title>
   <script src="./viva.js"></script>
-  <script>
-    (function () {
-      try {
-        var saved = localStorage.getItem(planKeys.theme);
-        if (saved === "light" || saved === "dark") {
-          document.documentElement.dataset.mode = saved;
-        }
-      } catch (e) {}
-    })();
-  </script>
+  <link rel="preload" href="./jakarta.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./viva.css">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="manifest" href="./manifest.json">
   <link rel="stylesheet" href="./styles.css">
@@ -25,57 +17,49 @@
 <body>
   <a class="skip-link" href="#main-content">Ir para o conteúdo principal</a>
 
-  <header class="site-header">
-    <div class="container header-inner">
-      <div class="brand-block">
-        <a class="brand-title" href="./index.html">← Viva · Hoje</a>
-        <span class="brand-sub">Cardápio semanal, receitas e compras</span>
-      </div>
-      <div class="header-toolbar">
-        <button type="button" class="btn btn-secondary btn-small" id="btn-theme-toggle" aria-label="Alternar entre tema claro e escuro">Tema claro</button>
-        <div class="header-actions" id="header-actions" hidden>
-          <button type="button" class="btn btn-secondary" id="btn-edit-profile">Alterar dados</button>
-          <button type="button" class="btn btn-primary" id="btn-export-pdf">Salvar em PDF</button>
-        </div>
-      </div>
+<header class="site-header no-print">
+  <div class="container header-inner">
+    <a class="brand-title" href="./index.html" aria-label="Viva, início"><img src="icon.svg" width="38" height="38" alt="">Viva</a>
+    <nav class="main-nav" aria-label="Principal">
+      <a id="daily" href="./index.html" data-icon="home">Meu dia</a>
+      <a id="planner" aria-current="page" href="./plano.html" data-icon="book">Meu plano</a>
+      <a id="settings" href="./index.html#rotina" data-icon="clock">Minha rotina</a>
+    </nav>
+    <div class="tools">
+      <span class="private" data-icon="shield">Dados locais</span>
+      <button class="icon-btn" type="button" id="btn-theme-toggle" aria-label="Alternar tema"></button>
     </div>
-  </header>
+  </div>
+</header>
 
   <main id="main-content" class="container main-shell">
     <aside id="reminder" class="no-print" role="status"></aside>
     <!-- TELA 1: FORMULÁRIO DE ANAMNESE -->
     <section id="intake-section" class="intake-section" aria-labelledby="intake-heading">
-      <div class="hero-intro">
-        <h1 id="intake-heading">Monte seu plano alimentar da semana</h1>
-        <p class="hero-lead">Preencha seus dados abaixo para calcular calorias, cardápio prático com reaproveitamento de preparos, lista de compras por setor e PDF pronto para imprimir.</p>
+      <div class="hero food">
+        <span class="eyebrow" data-icon="leaf">Planejamento semanal</span>
+        <h1 id="intake-heading">Meu plano alimentar</h1>
+        <p>Monte o cardápio de 7 dias com receitas e lista de compras para a sua rotina.</p>
       </div>
-
       <div class="intake-tabs" role="tablist" aria-label="Etapas do preenchimento">
-        <button type="button" class="tab-btn is-active" id="intake-tab-btn-1" data-intake-tab="intake-step-1" role="tab" aria-selected="true">1. Dados, rotina e restrições</button>
-        <button type="button" class="tab-btn" id="intake-tab-btn-2" data-intake-tab="intake-step-2" role="tab" aria-selected="false">2. Alimentos que não gosta <span id="dislikes-badge" class="badge-count" hidden>0</span></button>
+        <button type="button" class="tab-btn is-active" id="intake-tab-btn-1" data-intake-tab="intake-step-1" role="tab" aria-controls="intake-step-1" aria-selected="true"><span class="step">1</span>Perfil</button>
+        <button type="button" class="tab-btn" id="intake-tab-btn-2" data-intake-tab="intake-step-2" role="tab" aria-controls="intake-step-2" aria-selected="false"><span class="step">2</span>Rotina</button>
+        <button type="button" class="tab-btn" id="intake-tab-btn-3" data-intake-tab="intake-step-3" role="tab" aria-controls="intake-step-3" aria-selected="false"><span class="step">3</span>Restrições</button>
+        <button type="button" class="tab-btn" id="intake-tab-btn-4" data-intake-tab="intake-step-4" role="tab" aria-controls="intake-step-4" aria-selected="false"><span class="step">4</span>Preferências <span id="dislikes-badge" class="badge-count" hidden>0</span></button>
       </div>
 
       <form id="anamnese-form" class="anamnese-form" novalidate>
         <div id="form-error" class="form-error" role="alert" tabindex="-1" hidden></div>
 
-        <div id="intake-step-1" class="intake-panel is-active">
+        <div id="intake-step-1" class="intake-panel is-active" role="tabpanel" aria-labelledby="intake-tab-btn-1">
           <fieldset class="form-group-card">
-            <legend>1. Seus dados e objetivo</legend>
-            <div class="form-grid">
+            <legend data-icon="user">Seus dados</legend>
+            <div class="form-grid personal">
               <div class="field">
                 <label for="nome">Seu nome</label>
-                <input type="text" id="nome" name="nome" placeholder="Ex.: Maria ou João" required>
+                <input type="text" id="nome" name="nome" placeholder="Como podemos te chamar?" autocomplete="given-name" required>
               </div>
 
-              <div class="field">
-                <label for="objetivo">Objetivo principal</label>
-                <select id="objetivo" name="objetivo" required>
-                  <option value="emagrecimento">Emagrecimento</option>
-                  <option value="recomposicao">Recomposição corporal</option>
-                  <option value="manutencao">Manutenção e saúde</option>
-                  <option value="hipertrofia">Ganho de massa muscular</option>
-                </select>
-              </div>
 
               <div class="field">
                 <label for="sexo">Sexo biológico</label>
@@ -100,14 +84,27 @@
                 <input type="number" id="altura" name="altura" min="130" max="220" value="168" required>
               </div>
             </div>
+            <h3 id="goal-title" data-icon="target">Qual é seu objetivo?</h3>
+            <div class="goals" id="objetivo" role="radiogroup" aria-labelledby="goal-title">
+              <label><input type="radio" name="objetivo" value="emagrecimento" checked><span data-icon="fire">Emagrecimento</span></label>
+              <label><input type="radio" name="objetivo" value="recomposicao"><span data-icon="swap">Recomposição corporal</span></label>
+              <label><input type="radio" name="objetivo" value="manutencao"><span data-icon="heart">Manutenção e saúde</span></label>
+              <label><input type="radio" name="objetivo" value="hipertrofia"><span data-icon="strength">Ganho de massa</span></label>
+            </div>
           </fieldset>
+          <div class="form-nav-row">
+            <button type="submit" class="btn direct-plan">Gerar plano direto</button>
+            <button type="button" class="btn btn-primary forward" data-go="intake-step-2" data-icon="arrow">Continuar</button>
+          </div>
+        </div>
 
+        <div id="intake-step-2" class="intake-panel" role="tabpanel" aria-labelledby="intake-tab-btn-2" hidden>
           <fieldset class="form-group-card">
-            <legend>2. Rotina de trabalho, cozinha e refeições</legend>
+            <legend data-icon="clock">Sua rotina e suas refeições</legend>
             <div class="work-toggle-row">
               <label class="check-pill">
                 <input type="checkbox" id="trabalha_atualmente" name="trabalha_atualmente">
-                <span>Trabalha atualmente (marque para ativar rotina, horários e comida no trabalho)</span>
+                <span>Trabalho atualmente e quero ajustar os horários e as refeições no trabalho</span>
               </label>
             </div>
             <div class="form-grid">
@@ -170,7 +167,7 @@
 
             <div class="schedule-adjuster">
               <div class="schedule-header-row">
-                <p class="field-hint sub-group-hint">Defina seus horários livremente (arraste as barras ou digite qualquer horário exato das 00:00 às 23:59):</p>
+                <p class="field-hint sub-group-hint">Seus horários · Arraste a barra ou digite a hora exata.</p>
               </div>
 
               <div class="time-sliders-grid">
@@ -218,10 +215,17 @@
               <div id="schedule-preview-strip" class="schedule-preview-strip" aria-live="polite"></div>
             </div>
           </fieldset>
+          <div class="form-nav-row">
+            <button type="button" class="btn btn-secondary" data-go="intake-step-1" data-icon="back">Voltar</button>
+            <button type="submit" class="btn direct-plan">Gerar plano direto</button>
+            <button type="button" class="btn btn-primary forward" data-go="intake-step-3" data-icon="arrow">Continuar</button>
+          </div>
+        </div>
 
+        <div id="intake-step-3" class="intake-panel" role="tabpanel" aria-labelledby="intake-tab-btn-3" hidden>
           <fieldset class="form-group-card">
-            <legend>3. Restrições alimentares e condições de saúde</legend>
-            <p class="field-hint">Marque alergias, intolerâncias ou condições clínicas. O motor aplicará as diretrizes nutricionais automaticamente.</p>
+            <legend data-icon="heart">Restrições e saúde</legend>
+            <p class="field-hint">Marque as restrições alimentares que o cardápio deve considerar.</p>
             <div class="checkbox-grid">
               <label class="check-pill">
                 <input type="checkbox" name="restricoes" value="sem_lactose">
@@ -249,7 +253,7 @@
               </label>
             </div>
 
-            <p class="field-hint sub-group-hint">Condições de saúde e doenças (opcional: adapta ingredientes e diretrizes):</p>
+            <p class="field-hint sub-group-hint">Condições de saúde (opcional)</p>
             <div class="checkbox-grid">
               <label class="check-pill">
                 <input type="checkbox" name="doencas" value="diabetes">
@@ -296,14 +300,15 @@
           </fieldset>
 
           <div class="form-nav-row">
-            <button type="button" class="btn btn-secondary" id="btn-go-step-2">Próximo: O que não gosto de comer</button>
-            <button type="submit" class="btn btn-primary">Gerar plano direto</button>
+            <button type="button" class="btn btn-secondary" data-go="intake-step-2" data-icon="back">Voltar</button>
+            <button type="submit" class="btn direct-plan">Gerar plano direto</button>
+            <button type="button" class="btn btn-primary forward" data-go="intake-step-4" data-icon="arrow">Continuar</button>
           </div>
         </div>
 
-        <div id="intake-step-2" class="intake-panel" hidden>
+        <div id="intake-step-4" class="intake-panel" role="tabpanel" aria-labelledby="intake-tab-btn-4" hidden>
           <fieldset class="form-group-card">
-            <legend>O que você não gosta de comer?</legend>
+            <legend data-icon="meal">O que você prefere evitar?</legend>
             <p class="field-hint">Pesquise e marque os alimentos comuns que você prefere evitar. O cardápio será montado sem eles.</p>
 
             <div class="food-search-bar">
@@ -330,8 +335,8 @@
           </div>
 
           <div class="form-nav-row">
-            <button type="button" class="btn btn-secondary" id="btn-back-step-1">Voltar para dados</button>
-            <button type="submit" class="btn btn-primary btn-large">Gerar meu plano alimentar</button>
+            <button type="button" class="btn btn-secondary" data-go="intake-step-3" data-icon="back">Voltar</button>
+            <button type="submit" class="btn btn-primary" data-icon="leaf">Gerar meu plano</button>
           </div>
         </div>
       </form>
@@ -345,26 +350,33 @@
         <p id="print-subtitle"></p>
       </div>
 
-      <div class="plan-top-bar">
-        <div>
-          <h1 id="plan-heading">Seu plano semanal</h1>
-          <p id="plan-profile-summary" class="plan-summary-text"></p>
+      <div class="hero food plan-top-bar no-print">
+        <span class="eyebrow" data-icon="leaf">Meu plano</span>
+        <h1 id="plan-heading">Seu plano semanal</h1>
+        <p id="plan-profile-summary" class="plan-summary-text"></p>
+        <div class="header-actions" id="header-actions" hidden>
+          <button type="button" class="btn btn-secondary btn-small" id="btn-edit-profile" data-icon="edit">Editar perfil</button>
+          <button type="button" class="btn btn-primary btn-small" id="btn-export-pdf" data-icon="download">Salvar em PDF</button>
         </div>
       </div>
 
       <!-- Resumo de Metas vs Média Real -->
       <section class="targets-section" aria-label="Metas diárias de calorias e nutrientes">
+        <h2 data-icon="chart">Médias diárias do plano</h2>
         <div class="metrics-grid" id="metrics-grid"></div>
-        <p class="transparency-note" id="transparency-note"></p>
-        <div id="clinical-guidelines-banner" class="guidelines-banner" hidden></div>
+        <button id="plan-notes" class="no-print" type="button" aria-expanded="true" aria-controls="plan-info" data-icon="list">Cálculos e ajustes do plano</button>
+        <div id="plan-info">
+          <p class="transparency-note" id="transparency-note"></p>
+          <div id="clinical-guidelines-banner" class="guidelines-banner" hidden></div>
+        </div>
       </section>
 
       <!-- Navegação por abas (ocultada na impressão) -->
       <nav class="tab-nav no-print" role="tablist" aria-label="Seções do plano alimentar">
-        <button type="button" class="tab-btn is-active" data-tab="tab-cardapio" role="tab" aria-selected="true">Cardápio da semana</button>
-        <button type="button" class="tab-btn" data-tab="tab-receitas" role="tab" aria-selected="false">Receitas e preparo</button>
-        <button type="button" class="tab-btn" data-tab="tab-congelados" role="tab" aria-selected="false">Lotes e freezer</button>
-        <button type="button" class="tab-btn" data-tab="tab-compras" role="tab" aria-selected="false">Lista de compras</button>
+        <button type="button" class="tab-btn is-active" data-tab="tab-cardapio" role="tab" aria-selected="true" data-icon="calendar">Cardápio</button>
+        <button type="button" class="tab-btn" data-tab="tab-receitas" role="tab" aria-selected="false" data-icon="chef">Receitas</button>
+        <button type="button" class="tab-btn" data-tab="tab-congelados" role="tab" aria-selected="false" data-icon="ice">Congelados</button>
+        <button type="button" class="tab-btn" data-tab="tab-compras" role="tab" aria-selected="false" data-icon="basket">Compras</button>
       </nav>
 
       <!-- ABA 1: CARDÁPIO -->
@@ -378,7 +390,7 @@
       <!-- ABA 2: RECEITAS -->
       <section id="tab-receitas" class="tab-panel" hidden>
         <div class="section-head">
-          <h2>Receitas da semana (quantidades ajustadas para você)</h2>
+          <h2 data-icon="chef">Receitas da semana</h2>
           <p class="section-sub">Ingredientes em peso cru ou pronto conforme indicado. Itens marcados como estimativa usam medida caseira padrão.</p>
         </div>
         <div id="recipes-container" class="recipes-grid"></div>
@@ -387,7 +399,7 @@
       <!-- ABA 3: CONGELADOS -->
       <section id="tab-congelados" class="tab-panel" hidden>
         <div class="section-head">
-          <h2>Preparos em lote para congelar</h2>
+          <h2 data-icon="ice">Preparos em lote para congelar</h2>
           <p class="section-sub">Cozinhe uma vez, separe em potes por porção e descongele conforme os dias do cardápio.</p>
         </div>
         <div id="freezer-container" class="freezer-list"></div>
@@ -397,12 +409,12 @@
       <section id="tab-compras" class="tab-panel" hidden>
         <div class="section-head shopping-head">
           <div>
-            <h2>Lista de compras da semana</h2>
+            <h2 data-icon="basket">Lista de compras da semana</h2>
             <p class="section-sub">Quantidades somadas em peso de compra, separadas por setor. Suas marcações ficam salvas neste aparelho.</p>
           </div>
           <div class="shopping-controls no-print">
             <span id="shopping-progress" class="shopping-progress">0 de 0 marcados</span>
-            <button type="button" class="btn btn-primary btn-small" id="btn-copy-shopping">Copiar para WhatsApp</button>
+            <button type="button" class="btn btn-primary btn-small" id="btn-copy-shopping" data-icon="copy"><span>Copiar para WhatsApp</span></button>
             <button type="button" class="btn btn-secondary btn-small" id="btn-clear-checks">Limpar marcações</button>
           </div>
         </div>
@@ -414,11 +426,7 @@
     </section>
   </main>
 
-  <footer class="site-footer no-print">
-    <div class="container footer-inner">
-      <p>Referências nutricionais: TACO/TBCA e USDA. Os dados preenchidos ficam salvos apenas no seu próprio navegador.</p>
-    </div>
-  </footer>
+  <footer class="container footer no-print" data-icon="shield">Os dados ficam neste dispositivo. Referências nutricionais disponíveis no plano.</footer>
 
   <script src="./recipes.js"></script>
   <script src="./engine.js"></script>

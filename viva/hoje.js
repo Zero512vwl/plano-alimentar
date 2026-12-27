@@ -38,15 +38,28 @@ query.oninput = () => {
   }
 };
 
-function row(container,text,label,action) {
+function row(container,icon,label,detail,action) {
   const item = document.createElement('div');
-  item.className = 'entry';
-  item.textContent = text;
-  if (action) {
-    const btn = document.createElement('button');
-    btn.textContent = label;
-    btn.onclick = action;
-    item.append(btn);
+  item.className = 'entry '+icon;
+  item.innerHTML = '<span class="tile">'+vivaIcon(icon==='sleep' ? 'moon' : icon)+'</span><div><small></small><b></b></div>';
+  item.querySelector('small').textContent = label;
+  item.querySelector('b').textContent = detail;
+  if (container==='log') {
+    const button = document.createElement('button');
+    button.className = 'icon-btn';
+    button.setAttribute('aria-label','Excluir '+detail+' de '+label);
+    button.title = 'Excluir registro';
+    button.innerHTML = vivaIcon('trash');
+    button.onclick = action;
+    item.append(button);
+  } else if (action) {
+    const button = document.createElement('button');
+    button.className = 'btn btn-secondary btn-small';
+    button.textContent = 'Comi';
+    button.onclick = action;
+    item.append(button);
+  } else {
+    item.insertAdjacentHTML('beforeend','<span class="done" role="img" aria-label="Registrado">'+vivaIcon('check')+'</span>');
   }
   el(container).append(item);
 }
@@ -58,28 +71,52 @@ function record(entry) {
     render();
   }
 }
+function dial(id,value,goal,note) {
+  const fraction = goal ? Math.min(value/goal,1) : 0;
+  const circle = document.querySelector('[data-open="'+id+'"] .fill');
+  circle.closest('.dial').classList.toggle('no-goal',!goal && value>0);
+  circle.style.strokeDashoffset = 100*(1-fraction);
+  circle.style.opacity = fraction ? '1' : '0';
+  el(id+'-note').textContent = goal ? note : value ? 'Registrado' : 'Sem registro';
+}
 function render() {
   const list = entries();
+  const plan = readLocal(planKeys.plan);
   const prefs = readLocal('viva.prefs');
+  const date = dateField.valueAsDate;
+  const day = (date.getUTCDay()+6)%7;
+  const meals = plan?.days[day].meals || [];
+  const mealGoal = meals.filter(m=>!m.isOptional).length;
+  const mealCount = list.filter(e=>e.type==='meal').length;
   const water = list.reduce((n,e) => n + (e.ml || 0),0);
   const sleep = list.find(e => e.type === 'sleep');
-  el('hours').textContent = sleep ? Math.floor(sleep.duration/60)+'h'+pad(sleep.duration%60) : '—';
+  const sleepGoal = prefs?.wake && prefs?.bed && (minutes(prefs.wake)-minutes(prefs.bed)+1440)%1440;
+  const formatSleep = n => Math.floor(n/60)+'h'+pad(n%60);
+  const hour = new Date().getHours();
+  const greet = hour<12 ? 'Bom dia' : hour<18 ? 'Boa tarde' : 'Boa noite';
+  const name = plan?.profile?.nome?.trim().split(/\s+/)[0];
+  el('weekday').textContent = date.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'});
+  el('greeting').textContent = dateField.value===today() ? greet+(name ? ', '+name : '')+'!' : 'Meu diário';
+  el('routine').textContent = prefs ? 'Acordar às '+prefs.wake+'\nDormir às '+prefs.bed : 'Como está o seu dia?';
+  el('hours').textContent = sleep ? formatSleep(sleep.duration) : '—';
   el('amount').textContent = water + ' ml';
-  el('count').textContent = list.filter(e => e.type === 'meal').length;
-  el('routine').textContent = prefs ? 'Acordar '+prefs.wake+' · Dormir '+prefs.bed+(prefs.goal?' · Água '+prefs.goal+' ml':'') : '';
-  const plan = readLocal(planKeys.plan);
-  const day = (dateField.valueAsDate.getUTCDay()+6)%7;
-  el('menu').textContent = '';
-  if (!plan) row('menu','Crie um plano para ver as sugestões aqui. Você já pode registrar o que comeu.');
-  for (const m of plan?.days[day].meals || []) {
+  el('count').textContent = mealCount;
+  dial('water',water,Number(prefs?.goal),'Meta de '+prefs?.goal+' ml');
+  dial('sleep',sleep?.duration || 0,sleepGoal,sleepGoal ? 'Meta de '+formatSleep(sleepGoal) : '');
+  dial('meal',mealCount,mealGoal,mealGoal+(mealGoal===1?' planejada':' planejadas'));
+  el('menu').replaceChildren();
+  el('no-plan').hidden = !!plan;
+  el('no-log').hidden = list.length>0;
+  el('log-count').textContent = list.length===1 ? '1 registro' : list.length+' registros';
+  for (const m of meals) {
     const done = list.some(e => e.slot === m.slotKey);
-    row('menu',m.timeStr+' · '+m.recipe.name+(done?' ✓':''),'Comi',done ? null : () =>
+    row('menu','meal',m.timeStr+(m.isOptional?' · Opcional':''),m.recipe.name,done ? null : () =>
       record({type:'meal',slot:m.slotKey,food:m.recipe.name,at:dateField.value===today()?now():m.timeStr}));
   }
-  el('log').textContent = list.length ? '' : 'Seus registros aparecem aqui.';
+  el('log').replaceChildren();
   list.sort((a,b) => b.at.localeCompare(a.at)).forEach((e,i) => {
     const detail = e.type==='water' ? e.ml+' ml de água' : e.type==='sleep' ? 'Sono desde '+e.start : e.food+(e.grams?' · '+e.grams+' g':'');
-    row('log',e.at+' · '+detail,'Excluir',() => {
+    row('log',e.type,e.at,detail,() => {
       if (confirm('Excluir este registro?') && save(key(),list.filter((_,j)=>i!==j))) render();
     });
   });
@@ -113,7 +150,11 @@ function openForm(id) {
     form.elements.start.value = last?.start || prefs.bed;
     form.elements.at.value = last?.at || prefs.wake;
   }
+  const title = form.querySelector('h2');
+  title.id = id+'-title';
+  panel.setAttribute('aria-labelledby',title.id);
   panel.showModal();
+  panel.scrollTop=0;
 }
 async function reminders(prefs) {
   if (!window.Capacitor) return;
@@ -154,7 +195,16 @@ for (const type of ['sleep','water','meal']) {
 }
 for (const btn of document.querySelectorAll('[data-open]')) btn.onclick=()=>openForm(btn.dataset.open);
 for (const btn of document.querySelectorAll('#water .row button')) btn.onclick=()=>el('water').elements.ml.value=parseInt(btn.textContent);
-el('settings').onclick = el('quick').onclick = ()=>openForm('prefs');
+el('settings').onclick = el('quick').onclick = event => {
+  event.preventDefault();
+  openForm('prefs');
+};
+el('daily').onclick = event => {
+  event.preventDefault();
+  dateField.value = today();
+  enter();
+  window.scrollTo(0,0);
+};
 el('direct').onclick = enter;
 el('full').onclick = ()=>save('viva.started',true);
 el('close').onclick = ()=>panel.close();
@@ -162,8 +212,12 @@ el('web-reminders').hidden = el('web-data').hidden = !!window.Capacitor;
 function refresh() {
   dateField.max = today();
   dateField.value = today();
-  if (readLocal('viva.started')) enter();
+  if (readLocal('viva.started') || readLocal(planKeys.profile)) enter();
   else el('welcome').hidden=false;
+  if (location.hash==='#rotina') {
+    history.replaceState(null,'',location.pathname+location.search);
+    openForm('prefs');
+  }
 }
 dateField.onchange = () => {
   if (!dateField.value || !dateField.validity.valid) dateField.value=today();

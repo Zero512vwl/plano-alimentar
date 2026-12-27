@@ -3,7 +3,6 @@
   const STORAGE_PROFILE_KEY = planKeys.profile;
   const STORAGE_PLAN_KEY = planKeys.plan;
   const STORAGE_CHECKS_KEY = planKeys.checks;
-  const STORAGE_THEME_KEY = planKeys.theme;
 
   const intakeSection = document.getElementById("intake-section");
   const planSection = document.getElementById("plan-section");
@@ -11,7 +10,6 @@
   const form = document.getElementById("anamnese-form");
   const formError = document.getElementById("form-error");
 
-  const btnThemeToggle = document.getElementById("btn-theme-toggle");
   const btnEditProfile = document.getElementById("btn-edit-profile");
   const btnExportPdf = document.getElementById("btn-export-pdf");
   const btnCopyShopping = document.getElementById("btn-copy-shopping");
@@ -335,7 +333,7 @@
         ratio: clampRatio(weeklyAvg.fiber, targets.fiber)
       },
       {
-        label: "Água / Hidratação",
+        label: "Hidratação",
         value: targets.waterDisplay || "2,5 L",
         sub: targets.waterSub || "Estimativa de ~35 ml/kg/dia",
         ratio: 1,
@@ -345,9 +343,9 @@
 
     document.getElementById("metrics-grid").innerHTML = items
       .map(
-        (m) => `
+        (m, i) => `
       <div class="metric-box${m.isWarn ? " is-warn" : ""}">
-        <span class="metric-label">${escapeHtml(m.label)}</span>
+        <span class="metric-label">${vivaIcon(["fire","strength","leaf","water","chart","water"][i])}${escapeHtml(m.label)}</span>
         <span class="metric-value">${escapeHtml(m.value)}</span>
         <div class="progress-track" aria-hidden="true">
           <div class="progress-fill" style="--progress: ${m.ratio};"></div>
@@ -366,7 +364,7 @@
     if (banner) {
       if (guidelines.length > 0) {
         banner.innerHTML = `
-          <strong class="guidelines-title">Adaptações de rotina e diretrizes clínicas aplicadas ao seu plano:</strong>
+          <strong class="guidelines-title">Como seu plano foi adaptado</strong>
           <ul class="guidelines-list">
             ${guidelines.map((g) => `<li>${escapeHtml(g)}</li>`).join("")}
           </ul>
@@ -408,7 +406,7 @@
           : "";
 
         const swapBtn = !isPrint
-          ? `<button type="button" class="btn btn-secondary btn-small btn-swap no-print" data-day-idx="${dayIdx}" data-meal-idx="${mealIdx}">Girar opções</button>`
+          ? `<button type="button" class="btn btn-secondary btn-small btn-swap no-print" data-day-idx="${dayIdx}" data-meal-idx="${mealIdx}">${vivaIcon("swap")} Trocar</button>`
           : "";
 
         const optionTabsHtml =
@@ -421,7 +419,7 @@
                       ? `Opção ${optIdx + 1} com Whey`
                       : `Opção ${optIdx + 1}`;
                     return `
-                  <button type="button" class="opt-pill ${optIdx === activeOptIdx ? "is-active" : ""}" data-day-idx="${dayIdx}" data-meal-idx="${mealIdx}" data-opt-idx="${optIdx}">
+                  <button type="button" aria-pressed="${optIdx === activeOptIdx}" class="opt-pill ${optIdx === activeOptIdx ? "is-active" : ""}" data-day-idx="${dayIdx}" data-meal-idx="${mealIdx}" data-opt-idx="${optIdx}">
                     ${labelPrefix} (${opt.macros.kcal} kcal)
                   </button>
                 `;
@@ -460,13 +458,13 @@
         return `
           <article class="meal-card ${m.isOptional ? "meal-card-optional" : ""}">
             <div class="meal-card-top">
-              <span class="meal-slot-label">${escapeHtml(m.slotLabel)}</span>
+              <span class="meal-slot-label">${vivaIcon("clock")}${escapeHtml(m.slotLabel.replace(" | ", " · "))}</span>
               ${swapBtn}
             </div>
             ${optionTabsHtml}
             <h3>${escapeHtml(r.name)}</h3>
             <div class="meal-badges">${freezeTag}${routineTag}${optionalTag}</div>
-            <p class="meal-macros"><strong>${r.macros.kcal} kcal</strong> | P ${r.macros.protein}g | C ${r.macros.carbs}g | G ${r.macros.fat}g | Fibras ${r.macros.fiber}g</p>
+            <p class="meal-macros"><strong>${r.macros.kcal} kcal</strong> · Proteína ${r.macros.protein} g · Carboidratos ${r.macros.carbs} g · Gordura ${r.macros.fat} g · Fibras ${r.macros.fiber} g</p>
             <ul class="meal-ingredients">${ingList}</ul>
             ${alternativesHtml}
           </article>
@@ -481,7 +479,7 @@
     return `
       <div class="day-header-bar">
         <h2>${escapeHtml(day.dayName)}</h2>
-        <span class="day-macros-line">Total das refeições principais: ${day.totals.kcal} kcal | Proteína ${day.totals.protein}g | Carbo ${day.totals.carbs}g | Gordura ${day.totals.fat}g | Fibras ${day.totals.fiber}g${ceiaNote}</span>
+        <span class="day-macros-line">Refeições principais · ${day.totals.kcal} kcal · Proteína ${day.totals.protein} g · Carboidratos ${day.totals.carbs} g · Gordura ${day.totals.fat} g · Fibras ${day.totals.fiber} g${ceiaNote}</span>
       </div>
       <div class="meals-list">${mealsHtml}</div>
     `;
@@ -492,8 +490,8 @@
     selector.innerHTML = plan.days
       .map(
         (d, idx) => `
-      <button type="button" class="day-pill ${idx === activeDayIndex ? "is-active" : ""}" data-day-index="${idx}" role="tab" aria-selected="${idx === activeDayIndex}">
-        ${escapeHtml(d.dayName.split("-")[0])}
+      <button type="button" class="day-pill ${idx === activeDayIndex ? "is-active" : ""}" data-day-index="${idx}" aria-label="${escapeHtml(d.dayName)}" role="tab" aria-selected="${idx === activeDayIndex}">
+        <span class="day-name">${escapeHtml(d.dayName.split("-")[0])}</span><span class="day-short" aria-hidden="true">${escapeHtml(d.dayName.slice(0,3))}</span>
       </button>
     `
       )
@@ -573,7 +571,7 @@
         return `
           <article class="recipe-card">
             <div>
-              <h3>${escapeHtml(recipe.name)}</h3>
+              <h3>${vivaIcon("chef")}${escapeHtml(recipe.name)}</h3>
               <p class="meal-macros">Porção base: <strong>${recipe.macros.kcal} kcal</strong>${rangeNote} | P ${recipe.macros.protein}g | C ${recipe.macros.carbs}g | G ${recipe.macros.fat}g | Aparece ${count}x na semana</p>
             </div>
             <div>
@@ -603,7 +601,7 @@
       .map(
         ({ recipe, count }) => `
       <article class="freezer-card">
-        <h3>${escapeHtml(recipe.name)}</h3>
+        <h3>${vivaIcon("chef")}${escapeHtml(recipe.name)}</h3>
         <p><strong>Porções na semana:</strong> ${count} porções</p>
         <p><strong>Como armazenar e descongelar:</strong> ${escapeHtml(recipe.thawNote)}</p>
       </article>
@@ -719,8 +717,20 @@
     });
   }
 
+  const notes = document.getElementById("plan-notes");
+  notes.addEventListener("click", () => {
+    notes.setAttribute("aria-expanded", String(notes.getAttribute("aria-expanded") !== "true"));
+  });
+  document.getElementById("planner").addEventListener("click", (event) => {
+    event.preventDefault();
+    window.scrollTo(0,0);
+  });
+
   function showPlan(plan) {
     currentPlan = plan;
+    const hasWarnings = plan.profile.doencas?.length || plan.profile.restricoes?.length ||
+      plan.targets.waterRestricted || plan.appliedGuidelines?.some(text => text.startsWith("Aviso"));
+    notes.setAttribute("aria-expanded", String(!!hasWarnings));
     activeDayIndex = 0;
 
     document.getElementById("plan-heading").textContent = `Plano semanal de ${plan.profile.nome}`;
@@ -729,7 +739,7 @@
       plan.days && plan.days[0]
         ? plan.days[0].meals.filter((m) => !m.isOptional).length
         : plan.profile.refeicoes;
-    const summaryText = `Objetivo: ${plan.profile.objetivoLabel} | ${actualMainMeals} refeições principais + Ceia opcional | ${variacaoText} | Peso: ${plan.profile.peso} kg`;
+    const summaryText = `${plan.profile.objetivoLabel} · ${actualMainMeals} refeições principais + ceia opcional · ${variacaoText} · ${plan.profile.peso}\u00a0kg`;
     document.getElementById("plan-profile-summary").textContent = summaryText;
     document.getElementById("print-subtitle").textContent = `${plan.profile.nome} — ${summaryText}`;
 
@@ -894,7 +904,7 @@
           `;
         })
         .join("");
-      strip.innerHTML = `<span class="schedule-strip-title">Horários das refeições (você também pode clicar e editar cada horário):</span> ${pillsHtml}`;
+      strip.innerHTML = `<span class="schedule-strip-title">Refeições · Toque no horário para ajustar</span> ${pillsHtml}`;
 
       strip.querySelectorAll(".meal-time-input").forEach((inp) => {
         inp.addEventListener("change", () => {
@@ -921,14 +931,12 @@
       btn.addEventListener("click", () => switchIntakeTab(btn.dataset.intakeTab));
     });
 
-    document.getElementById("btn-go-step-2").addEventListener("click", () => {
-      switchIntakeTab("intake-step-2");
-      window.scrollTo({ top: 0, behavior: "auto" });
-    });
-
-    document.getElementById("btn-back-step-1").addEventListener("click", () => {
-      switchIntakeTab("intake-step-1");
-      window.scrollTo({ top: 0, behavior: "auto" });
+    document.querySelectorAll("[data-go]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        switchIntakeTab(btn.dataset.go);
+        document.querySelector("[data-intake-tab].is-active").focus({ preventScroll: true });
+        window.scrollTo({ top: 0, behavior: "auto" });
+      });
     });
 
     document.getElementById("food-search").addEventListener("input", (e) => {
@@ -1148,10 +1156,10 @@
       if (!currentPlan) return;
       const text = formatShoppingForWhatsApp(currentPlan);
       const showCopied = () => {
-        const prev = btnCopyShopping.textContent;
-        btnCopyShopping.textContent = "Copiado para WhatsApp!";
+        const label = btnCopyShopping.querySelector("span");
+        label.textContent = "Copiado para WhatsApp!";
         setTimeout(() => {
-          btnCopyShopping.textContent = prev;
+          label.textContent = "Copiar para WhatsApp";
         }, 2500);
       };
 
@@ -1194,44 +1202,6 @@
     if (currentPlan) renderShopping(currentPlan);
   });
 
-  function getEffectiveTheme() {
-    const attr = document.documentElement.dataset.mode;
-    if (attr === "light" || attr === "dark") return attr;
-    if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
-      return "dark";
-    }
-    return "light";
-  }
-
-  function updateThemeButtonLabel() {
-    const effective = getEffectiveTheme();
-    if (btnThemeToggle) {
-      btnThemeToggle.textContent = effective === "dark" ? "Tema claro" : "Tema escuro";
-    }
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) {
-      metaTheme.setAttribute("content", effective === "dark" ? "#0f1520" : "#f2f5f9");
-    }
-  }
-
-  function applyTheme(mode) {
-    const validMode = mode === "light" ? "light" : "dark";
-    document.documentElement.dataset.mode = validMode;
-    updateThemeButtonLabel();
-    try {
-      localStorage.setItem(STORAGE_THEME_KEY, validMode);
-    } catch {
-      // Ignora erro se localStorage estiver bloqueado
-    }
-  }
-
-  if (btnThemeToggle) {
-    updateThemeButtonLabel();
-    btnThemeToggle.addEventListener("click", () => {
-      const current = getEffectiveTheme();
-      applyTheme(current === "dark" ? "light" : "dark");
-    });
-  }
 
   setupTabs();
   renderDislikesPicker();
