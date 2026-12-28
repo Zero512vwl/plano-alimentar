@@ -7,10 +7,12 @@
 <title>Viva · Meu dia</title>
 <meta name="description" content="Registre sua água, seu sono e suas refeições. Organize um cardápio semanal com receitas e lista de compras.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="preload" as="image" href="trilha.webp" fetchpriority="high">
 <link rel="preload" href="jakarta.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="viva.css">
-<script src="viva.js"></script>
 <link rel="stylesheet" href="hoje.css">
+<script src="viva.js"></script>
 <link rel="manifest" href="manifest.json">
 <body>
 <a href="#main-content" class="skip-link">Ir para o conteúdo</a>
@@ -30,53 +32,98 @@
 </header>
 <noscript>Ative o JavaScript neste navegador para usar o Viva.</noscript>
 <main class="container main-shell" id="main-content">
-  <aside id="reminder" role="status"></aside>
+  <div id="reminder" role="status"></div>
   <section id="welcome" hidden>
     <div class="hero scenic">
       <span class="eyebrow" data-icon="leaf">Boas-vindas ao Viva</span>
       <h1>Seu dia, no seu ritmo.</h1>
-      <p>Acompanhe sua água, seu sono e suas refeições em um diário só seu.</p>
+      <p>Um diário e um plano alimentar que acompanham a sua rotina.</p>
     </div>
     <h2>Por onde você quer começar?</h2>
     <div class="choices">
       <button class="surface" id="direct">
-        <span class="tile" data-icon="sun"></span>
+        <svg viewBox="0 0 100 86" class="spot" aria-hidden="true">
+          <path fill="#b1edce" d="M8 53C0 20 43 0 67 13c30 16 23 58-4 65C31 86 13 76 8 53Z"/>
+          <g transform="rotate(-10 47 40)">
+            <rect x="20" y="14" width="49" height="57" rx="7" fill="#01684e"/>
+            <rect x="23" y="11" width="48" height="56" rx="6" fill="#fffef2" stroke="#168664" stroke-width="2"/>
+            <path d="M31 13v52" stroke="#94d5b5" stroke-width="2"/>
+            <path d="M18 23h8m-8 10h8m-8 10h8m-8 10h8" stroke="#064f41" stroke-linecap="round" stroke-width="4"/>
+            <path d="M40 27h18M40 37h13M40 47h21M40 57h11" stroke="#4e997d" stroke-width="3" stroke-linecap="round"/>
+          </g>
+          <path fill="#ffb943" d="m77 20 9 6-23 35-11 6 2-13Z"/>
+          <path fill="#ee9145" d="m83 24 3 2-23 35-11 6 8-8Z"/>
+          <path fill="#15483e" d="m52 67 1-8 6 4Z"/>
+          <path fill="#fc8061" d="m77 20 3-5q3-4 8 0 4 3 1 7l-3 4Z"/>
+          <path fill="#0a9b6b" d="M65 74q6-16 25-16-8 19-25 16Z"/>
+        </svg>
         <b>Abrir meu dia</b>
-        <span>Registre o que você comeu, quanto bebeu de água e como dormiu.</span>
+        <span>Registre sua água, seu sono e suas refeições.</span>
         <span class="next" data-icon="arrow">Ir para o diário</span>
       </button>
       <button class="surface" id="quick">
-        <span class="tile" data-icon="clock"></span>
+        <svg viewBox="0 0 100 86" class="spot" aria-hidden="true">
+          <path fill="#e2d8fe" d="M16 64C-8 39 26 5 59 10c29 5 46 43 19 61C58 84 31 80 16 64Z"/>
+          <path d="m34 62-8 11m39-11 7 11M50 12v9" stroke="#534983" stroke-width="6" stroke-linecap="round"/>
+          <path fill="#9273d8" d="M13 27Q17 5 36 10l4 4-23 17Zm47-13Q75 3 87 24l-2 6Z"/>
+          <circle cx="49" cy="44" r="30" fill="#7155b6"/>
+          <circle cx="49" cy="43" r="25" fill="#fffdf9"/>
+          <path stroke="#9575dd" stroke-width="3.5" stroke-linecap="round" d="M49 23v3m0 34v3M29 43h3m34 0h3"/>
+          <path stroke="#45316b" stroke-width="4" stroke-linecap="round" d="M49 32v11l10 6" fill="none"/>
+          <circle cx="49" cy="43" r="3.5" fill="#ff9c56"/>
+          <path fill="#ffb951" d="M81 40q1 14 14 15-12 2-14 15-2-13-14-15 12-1 14-15ZM15 42q1 7 8 8-7 1-8 8-1-7-8-8 7-1 8-8Z"/>
+        </svg>
         <b>Configurar minha rotina</b>
-        <span>Defina seus horários, sua meta de água e os lembretes que quiser.</span>
+        <span>Escolha horários, meta de água e lembretes.</span>
         <span class="next" data-icon="arrow">Ajustar horários</span>
       </button>
       <a class="surface" href="plano.html" id="full">
-        <span class="tile" data-icon="meal"></span>
+        <svg viewBox="0 0 100 86" class="spot" aria-hidden="true">
+          <path fill="#ffdfb9" d="M9 32C15 2 58 1 79 18c25 20 9 54-20 60C26 85 1 64 9 32Z"/>
+          <path fill="#087e5c" d="M48 52Q5 57 10 25q16-4 27 11-7-15 6-24 20 7 11 34Z"/>
+          <path fill="#66bd69" d="M54 49q-4-22 15-31l4 7q14-4 16 8-3 21-35 16ZM25 48q-9-16 6-26 15 5 16 25Z"/>
+          <circle cx="54" cy="38" r="14" fill="#fffdee"/>
+          <circle cx="54" cy="38" r="8" fill="#ffbc39"/>
+          <circle cx="32" cy="41" r="10" fill="#ef6040"/>
+          <path d="m41 35-6 4 1 4m-6-8 5 4" stroke="#096943" stroke-width="3" stroke-linecap="round" fill="none"/>
+          <path fill="#e76b38" d="M14 45h72q-3 22-28 26v4H42v-4Q18 66 14 45Z"/>
+          <path fill="#ff9757" d="M14 45h60Q65 67 39 69 16 63 14 45Z"/>
+          <path d="M13 45h74M29 54l5 5 5-5 5 5 5-5 5 5 5-5 5 5 5-5" stroke="#fff7e7" fill="none" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
         <b>Montar meu plano</b>
-        <span>Preencha seu perfil para criar o cardápio da semana e a lista de compras.</span>
+        <span>Crie seu cardápio semanal e a lista de compras.</span>
         <span class="next" data-icon="arrow">Preencher perfil</span>
       </a>
     </div>
   </section>
   <section id="home" hidden>
     <div class="hero scenic">
-      <div class="eyebrow" data-icon="sun"><span id="weekday"></span></div>
+      <div class="eyebrow"><span id="time-icon"></span><span id="weekday"></span></div>
       <h1 id="greeting">Meu dia</h1>
       <p id="routine"></p>
     </div>
-    <div class="row overview">
-      <h2>Resumo do dia</h2>
-      <label class="date" data-icon="calendar"><input id="date" type="date" aria-label="Data do diário"></label>
+    <div class="calendar">
+      <div class="row overview">
+        <label class="date" data-icon="calendar">
+          <span id="month"></span>
+          <input id="date" type="date" min="0001-01-01" aria-label="Escolher data do diário">
+        </label>
+        <div class="row pager">
+          <button type="button" id="today">Hoje</button>
+          <button type="button" class="icon-btn" id="previous" data-icon="prev" aria-label="Semana anterior"></button>
+          <button type="button" class="icon-btn" id="following" data-icon="next" aria-label="Próxima semana"></button>
+        </div>
+      </div>
+      <div id="week" role="group" aria-label="Dias da semana"></div>
     </div>
-    <div class="cards">
+    <div class="cards" role="group" aria-label="Resumo do dia">
       <button class="tracker surface water" data-open="water">
         <span class="dial" aria-hidden="true">
           <svg class="ring" viewBox="0 0 80 80"><circle cx="40" cy="40" r="35"/><circle class="fill" cx="40" cy="40" r="35" pathLength="100"/></svg>
           <span data-icon="water"></span>
         </span>
         <span class="measure">Água<b id="amount"></b><small id="water-note"></small></span>
-        <span class="add" data-icon="plus"><span>Água</span></span>
+        <span class="add" data-icon="plus"><span>Registrar</span></span>
       </button>
       <button class="tracker surface sleep" data-open="sleep">
         <span class="dial" aria-hidden="true">
@@ -84,7 +131,7 @@
           <span data-icon="moon"></span>
         </span>
         <span class="measure">Sono<b id="hours"></b><small id="sleep-note"></small></span>
-        <span class="add" data-icon="plus"><span>Anotar</span></span>
+        <span class="add"><span id="sleep-action">Registrar</span></span>
       </button>
       <button class="tracker surface meal" data-open="meal">
         <span class="dial" aria-hidden="true">
@@ -92,15 +139,15 @@
           <span data-icon="meal"></span>
         </span>
         <span class="measure">Refeições<b id="count"></b><small id="meal-note"></small></span>
-        <span class="add" data-icon="plus"><span>Comida</span></span>
+        <span class="add" data-icon="plus"><span>Registrar</span></span>
       </button>
     </div>
-    <div class="columns">
+    <div class="columns" id="activity">
       <section class="surface">
-        <div class="row"><h2 data-icon="meal">Cardápio do dia</h2><a href="plano.html" class="next" data-icon="arrow">Meu plano</a></div>
+        <div class="row"><h2 data-icon="meal">Cardápio do dia</h2><a href="plano.html" id="view-plan" class="next" data-icon="arrow">Meu plano</a></div>
         <div id="menu"></div>
         <div class="empty" id="no-plan">
-          <img src="prato.webp" width="150" height="68" alt="">
+          <img src="prato.webp" loading="lazy" decoding="async" width="150" height="68" alt="">
           <h3>Seu cardápio começa aqui</h3>
           <p>Monte seu plano para ver as refeições do dia.</p>
           <a class="btn btn-secondary btn-small" href="plano.html">Criar plano</a>
@@ -108,7 +155,8 @@
       </section>
       <section class="surface">
         <div class="row"><h2 data-icon="list">Diário</h2><span id="log-count"></span></div>
-        <div id="log" aria-live="polite"></div>
+        <div id="log"></div>
+        <p class="sr-only" role="status" id="feedback"></p>
         <div class="empty" id="no-log">
           <span class="tile" data-icon="book"></span>
           <h3>Nenhum registro neste dia</h3>
@@ -121,21 +169,22 @@
 <footer class="container footer" id="web-data" hidden data-icon="shield">Seus registros ficam neste navegador e não sincronizam com o aplicativo Android.</footer>
 <dialog id="panel">
   <button type="button" class="icon-btn" id="close" data-icon="close" aria-label="Fechar"></button>
+  <p id="record-date"></p>
   <form id="water" class="water" hidden>
     <h2 data-icon="water">Registrar água</h2>
     <div class="row"><button type="button">150 ml</button><button type="button">250 ml</button><button type="button">500 ml</button></div>
-    <label>Quantidade em ml<input name="ml" type="number" min="1" max="10000" value="250" required></label>
+    <label>Quantidade em ml<input name="ml" inputmode="numeric" type="number" min="1" max="10000" value="250" required></label>
     <label>Horário<input type="time" name="at" required></label>
     <button class="btn btn-primary" data-icon="check">Registrar água</button>
   </form>
   <form id="sleep" class="sleep" hidden>
     <h2 data-icon="moon">Registrar sono</h2>
-    <p id="replace"></p>
-    <p>Use a data em que acordou. Se dormiu antes da meia-noite, contamos a partir da noite anterior.</p>
+    <p>O sono fica registrado no dia em que você acordou.</p>
     <div class="row">
-      <label>Dormi às<input type="time" name="start" required></label>
-      <label>Acordei às<input type="time" name="at" required></label>
+      <label>Dormi às<input id="sleep-start" type="time" name="start" required></label>
+      <label>Acordei às<input id="sleep-end" type="time" name="at" required></label>
     </div>
+    <output id="duration" for="sleep-start sleep-end"></output>
     <button class="btn btn-primary" data-icon="check">Salvar sono</button>
   </form>
   <form id="meal" class="meal" hidden>
@@ -143,7 +192,7 @@
     <label>Busque um alimento ou escreva o que comeu<input name="food" autocomplete="off" maxlength="300" required placeholder="Ex. arroz, feijão e ovo"></label>
     <div id="foods" aria-live="polite"></div>
     <div class="row">
-      <label>Gramas (opcional)<input name="grams" type="number" min="0.1" step="0.1" max="10000"></label>
+      <label>Gramas (opcional)<input name="grams" inputmode="decimal" type="number" min="0.1" step="0.1" max="10000"></label>
       <label>Horário<input type="time" name="at" required></label>
     </div>
     <button class="btn btn-primary" data-icon="check">Registrar refeição</button>
@@ -154,8 +203,8 @@
       <label>Acordar<input type="time" name="wake" required></label>
       <label>Dormir<input type="time" name="bed" required></label>
     </div>
-    <label>Meta de água em ml (opcional)<input type="number" min="1" name="goal" placeholder="Ex. 2.000"></label>
-    <h3 data-icon="bell">Lembretes diários</h3>
+    <label>Meta de água em ml (opcional)<input type="number" min="1" inputmode="numeric" name="goal" placeholder="Ex. 2000"></label>
+    <h3 data-icon="bell">Lembretes opcionais</h3>
     <p id="web-reminders" hidden>Na web, os avisos aparecem enquanto o Viva está aberto.</p>
     <p>Escolha um horário para ativar. Limpe o horário para desligar.</p>
     <div class="row"><label>Água<input type="time" name="drink"></label><label>Refeição<input type="time" name="eat"></label></div>
@@ -163,9 +212,9 @@
     <button class="btn btn-primary" data-icon="check">Salvar rotina</button>
     <a href="plano.html">Perfil e plano alimentar</a>
   </form>
+  <button type="button" id="delete-entry" data-icon="trash" hidden>Excluir registro</button>
   <p role="alert" id="error"></p>
 </dialog>
-<script src="recipes.js"></script>
 <script src="hoje.js"></script>
 </body>
 </html>

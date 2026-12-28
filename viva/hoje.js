@@ -8,7 +8,11 @@ function today() {
 }
 const now = () => new Date().toTimeString().slice(0,5);
 const key = () => 'viva.day.' + dateField.value;
-const entries = () => readLocal(key()) || [];
+function entries() {
+  const data = readLocal(key());
+  return Array.isArray(data) ? data : [];
+}
+let plan, editing;
 function save(name,value) {
   try { localStorage.setItem(name,JSON.stringify(value)); }
   catch { alert('Não foi possível salvar. Confira o espaço disponível.'); return false; }
@@ -18,14 +22,81 @@ function minutes(time) {
   const [h,m] = time.split(':').map(Number);
   return 60*h + m;
 }
-const foods = new Set(RECIPE_BANK.flatMap(r => r.ingredients.map(i => i.name)));
+const duration = (start,end) => (minutes(end)-minutes(start)+1440)%1440;
+const formatSleep = n => Math.floor(n/60)+'h'+pad(n%60);
+
+// Datas do input são UTC. A referência de hoje usa o fuso do aparelho.
+const dayMs = 86400000;
+const iso = ms => new Date(ms).toISOString().slice(0,10);
+const formatDate = new Intl.DateTimeFormat('pt-BR',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'});
+const monthYear = new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'});
+function chooseDate(value) {
+  dateField.value = value;
+  if (!dateField.value || !dateField.validity.valid) dateField.value = dateField.max;
+  render();
+}
+function renderWeek() {
+  const selected = dateField.valueAsNumber;
+  const first = Date.parse(dateField.min);
+  const end = Date.parse(dateField.max);
+  const last = end - Math.floor((end-selected)/(7*dayMs))*7*dayMs;
+  el('month').textContent = monthYear.format(selected);
+  el('today').disabled = selected === end;
+  el('following').disabled = last === end;
+  el('previous').disabled = selected-7*dayMs < first;
+  const week = el('week');
+  if (!week.childElementCount) {
+    for (let i=0; i<7; i++) {
+      const btn = document.createElement('button');
+      btn.innerHTML = '<span></span><b></b><i aria-hidden="true"></i>';
+      btn.onclick = () => chooseDate(btn.dataset.date);
+      week.append(btn);
+    }
+  }
+  Array.from(week.children).forEach((btn,i) => {
+    const stamp = last-(6-i)*dayMs;
+    const date = new Date(stamp);
+    const value = iso(stamp);
+    const records = readLocal('viva.day.'+value);
+    const hasData = Array.isArray(records) && records.length>0;
+    btn.dataset.date = value;
+    btn.disabled = stamp < first;
+    btn.setAttribute('aria-pressed',String(stamp===selected));
+    btn.setAttribute('aria-label',formatDate.format(date)+(stamp===end?', hoje':'')+(hasData?', com registros':''));
+    btn.firstChild.textContent = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'][date.getUTCDay()];
+    btn.children[1].textContent = pad(date.getUTCDate());
+    btn.classList.toggle('has-data',hasData);
+  });
+}
+el('today').onclick = () => chooseDate(today());
+el('previous').onclick = () => chooseDate(iso(dateField.valueAsNumber-7*dayMs));
+el('following').onclick = () => chooseDate(iso(dateField.valueAsNumber+7*dayMs));
+dateField.onchange = () => chooseDate(dateField.value);
+
 const query = el('meal').elements.food;
 const normalize = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+let foods;
+function loadFoods() {
+  if (window.RECIPE_BANK) {
+    const names = new Set(RECIPE_BANK.flatMap(r => r.ingredients.map(i => i.name)));
+    foods = Array.from(names,name=>({name,term:normalize(name)}));
+    if (query.value && query.value!==editing?.original.food) query.oninput();
+    return;
+  }
+  const script = document.createElement('script');
+  script.src = './recipes.js';
+  script.onload = loadFoods;
+  script.onerror = () => {
+    script.remove();
+    el('foods').textContent = 'Busca indisponível. Você pode escrever a refeição.';
+  };
+  if (!document.querySelector('script[src="./recipes.js"]')) document.head.append(script);
+}
 query.oninput = () => {
   el('foods').replaceChildren();
   const term = normalize(query.value.trim());
-  if (!term) return;
-  for (const name of [...foods].filter(n=>normalize(n).includes(term)).slice(0,5)) {
+  if (!term || !foods) return;
+  for (const {name} of foods.filter(f=>f.term.includes(term)).slice(0,5)) {
     const choice = document.createElement('button');
     choice.type = 'button';
     choice.textContent = name;
@@ -38,37 +109,89 @@ query.oninput = () => {
   }
 };
 
-function row(container,icon,label,detail,action) {
-  const item = document.createElement('div');
+function addPreparation(item,recipe) {
+  const details = document.createElement('details');
+  const summary = document.createElement('summary');
+  summary.append(...item.children);
+  summary.title = 'Ver ingredientes e preparo';
+  details.append(summary);
+  item.append(details);
+  details.ontoggle = () => {
+    if (!details.open || details.childElementCount>1) return;
+    const card = document.createElement('div');
+    card.className = 'preparation';
+    for (const [heading,tag,lines] of [
+      ['Ingredientes da porção','ul',recipe.ingredients.map(i => i.grams+' g de '+i.name+(i.estimated?' (estimativa)':''))],
+      ['Preparo · '+recipe.prepTime,'ol',recipe.steps]
+    ]) {
+      const title = document.createElement('strong');
+      title.textContent = heading;
+      const list = document.createElement(tag);
+      for (const text of lines) {
+        const li = document.createElement('li');
+        li.textContent = text;
+        list.append(li);
+      }
+      card.append(title,list);
+    }
+    details.append(card);
+  };
+}
+function row(container,icon,label,detail,action,recipe) {
+  const isLog = container==='log';
+  const item = document.createElement(isLog ? 'button' : 'div');
   item.className = 'entry '+icon;
-  item.innerHTML = '<span class="tile">'+vivaIcon(icon==='sleep' ? 'moon' : icon)+'</span><div><small></small><b></b></div>';
+  item.innerHTML = '<span class="tile">'+vivaIcon(icon==='sleep' ? 'moon' : icon)+'</span><span class="entry-text"><small></small><b></b></span>';
   item.querySelector('small').textContent = label;
   item.querySelector('b').textContent = detail;
-  if (container==='log') {
-    const button = document.createElement('button');
-    button.className = 'icon-btn';
-    button.setAttribute('aria-label','Excluir '+detail+' de '+label);
-    button.title = 'Excluir registro';
-    button.innerHTML = vivaIcon('trash');
-    button.onclick = action;
-    item.append(button);
+  if (recipe?.ingredients && recipe.steps) addPreparation(item,recipe);
+  if (isLog) {
+    item.setAttribute('aria-label','Editar '+detail+' de '+label);
+    item.title = 'Editar registro';
+    item.insertAdjacentHTML('beforeend',vivaIcon('edit'));
+    item.onclick = action;
   } else if (action) {
     const button = document.createElement('button');
     button.className = 'btn btn-secondary btn-small';
     button.textContent = 'Comi';
+    button.setAttribute('aria-label','Comi '+detail+' · '+label);
     button.onclick = action;
     item.append(button);
   } else {
+    item.classList.add('logged');
     item.insertAdjacentHTML('beforeend','<span class="done" role="img" aria-label="Registrado">'+vivaIcon('check')+'</span>');
   }
   el(container).append(item);
+  return item;
 }
-function record(entry) {
-  let list = entries();
-  if (entry.type === 'sleep') list = list.filter(e => e.type !== 'sleep');
-  if (save(key(),[...list,entry])) {
-    panel.close();
+function record(entry, previous) {
+  const list = entries();
+  // O índice é o da lista salva, mesmo quando a tela está ordenada por horário.
+  if (previous) {
+    const {index,original} = previous;
+    if (JSON.stringify(list[index]) !== JSON.stringify(original)) {
+      el('error').textContent = 'Este registro mudou em outra aba. Feche e abra o registro novamente.';
+      render();
+      return;
+    }
+    if (entry) list[index] = entry;
+    else list.splice(index,1);
+  } else if (entry.type==='sleep' && list.some(e=>e.type==='sleep')) {
+    el('error').textContent = 'O sono já foi registrado em outra aba. Reabra para editar.';
     render();
+    return;
+  } else {
+    list.push(entry);
+  }
+  if (save(key(),list)) {
+    if (panel.open) panel.close();
+    render();
+    if (previous && !document.activeElement.closest('.tracker')) {
+      const index = entry ? previous.index : Math.min(previous.index,list.length-1);
+      const focus = el('log').querySelector('[data-index="'+index+'"]') || document.querySelector('[data-open="'+previous.original.type+'"]');
+      focus.focus({preventScroll:true});
+    }
+    el('feedback').textContent = !entry ? 'Registro excluído.' : previous ? 'Registro atualizado.' : 'Registro salvo.';
   }
 }
 function dial(id,value,goal,note) {
@@ -81,81 +204,128 @@ function dial(id,value,goal,note) {
 }
 function render() {
   const list = entries();
-  const plan = readLocal(planKeys.plan);
   const prefs = readLocal('viva.prefs');
   const date = dateField.valueAsDate;
   const day = (date.getUTCDay()+6)%7;
-  const meals = plan?.days[day].meals || [];
+  const meals = plan?.days?.[day]?.meals || [];
   const mealGoal = meals.filter(m=>!m.isOptional).length;
   const mealCount = list.filter(e=>e.type==='meal').length;
   const water = list.reduce((n,e) => n + (e.ml || 0),0);
   const sleep = list.find(e => e.type === 'sleep');
-  const sleepGoal = prefs?.wake && prefs?.bed && (minutes(prefs.wake)-minutes(prefs.bed)+1440)%1440;
-  const formatSleep = n => Math.floor(n/60)+'h'+pad(n%60);
+  const sleepGoal = prefs?.wake && prefs?.bed && duration(prefs.bed,prefs.wake);
+  const isToday = dateField.value === today();
   const hour = new Date().getHours();
   const greet = hour<12 ? 'Bom dia' : hour<18 ? 'Boa tarde' : 'Boa noite';
   const name = plan?.profile?.nome?.trim().split(/\s+/)[0];
-  el('weekday').textContent = date.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'});
-  el('greeting').textContent = dateField.value===today() ? greet+(name ? ', '+name : '')+'!' : 'Meu diário';
-  el('routine').textContent = prefs ? 'Acordar às '+prefs.wake+'\nDormir às '+prefs.bed : 'Como está o seu dia?';
+  el('time-icon').innerHTML = vivaIcon(!isToday ? 'calendar' : hour>=18 || hour<5 ? 'moon' : 'sun');
+  el('weekday').textContent = formatDate.format(date);
+  el('greeting').textContent = isToday ? greet+(name ? ', '+name : '')+'!' : 'Meu diário';
+  el('routine').textContent = prefs?.wake && prefs?.bed ? 'Acordar às '+prefs.wake+'\nDormir às '+prefs.bed :
+    isToday ? 'Como está o seu dia?' : 'Registros deste dia';
+  renderWeek();
   el('hours').textContent = sleep ? formatSleep(sleep.duration) : '—';
+  const addSleep = document.querySelector('.sleep .add');
+  addSleep.querySelector('.ic')?.remove();
+  addSleep.insertAdjacentHTML('afterbegin',vivaIcon(sleep ? 'edit' : 'plus'));
+  el('sleep-action').textContent = sleep ? 'Editar' : 'Registrar';
   el('amount').textContent = water + ' ml';
   el('count').textContent = mealCount;
   dial('water',water,Number(prefs?.goal),'Meta de '+prefs?.goal+' ml');
   dial('sleep',sleep?.duration || 0,sleepGoal,sleepGoal ? 'Meta de '+formatSleep(sleepGoal) : '');
   dial('meal',mealCount,mealGoal,mealGoal+(mealGoal===1?' planejada':' planejadas'));
-  el('menu').replaceChildren();
-  el('no-plan').hidden = !!plan;
+  el('view-plan').href = meals.length ? 'plano.html?dia='+day+'#tab-cardapio' : 'plano.html';
+  const menu = el('menu');
+  const openRecipes = new Set([...menu.querySelectorAll('details[open]')].map(d=>d.dataset.id));
+  menu.replaceChildren();
+  el('no-plan').hidden = !!meals.length;
+  el('activity').classList.toggle('without-plan',!meals.length);
   el('no-log').hidden = list.length>0;
   el('log-count').textContent = list.length===1 ? '1 registro' : list.length+' registros';
   for (const m of meals) {
-    const done = list.some(e => e.slot === m.slotKey);
-    row('menu','meal',m.timeStr+(m.isOptional?' · Opcional':''),m.recipe.name,done ? null : () =>
-      record({type:'meal',slot:m.slotKey,food:m.recipe.name,at:dateField.value===today()?now():m.timeStr}));
+    const done = list.some(e => e.slot === m.slotKey && e.food === m.recipe.name);
+    const slot = m.isOptional ? 'Ceia opcional' : m.slotLabel?.split(' | ')[1]?.split(' (')[0];
+    const label = m.timeStr+(slot ? ' · '+slot : '');
+    const item = row('menu','meal',label,m.recipe.name,done ? null : () =>
+      record({type:'meal',slot:m.slotKey,food:m.recipe.name,at:isToday?now():m.timeStr}),m.recipe);
+    const detail = item.querySelector('details');
+    if (detail) {
+      detail.dataset.id = [dateField.value,m.slotKey,m.recipe.id].join('.');
+      detail.open = openRecipes.has(detail.dataset.id);
+    }
   }
   el('log').replaceChildren();
-  list.sort((a,b) => b.at.localeCompare(a.at)).forEach((e,i) => {
-    const detail = e.type==='water' ? e.ml+' ml de água' : e.type==='sleep' ? 'Sono desde '+e.start : e.food+(e.grams?' · '+e.grams+' g':'');
-    row('log',e.type,e.at,detail,() => {
-      if (confirm('Excluir este registro?') && save(key(),list.filter((_,j)=>i!==j))) render();
-    });
+  list.map((e,index)=>({e,index})).sort((a,b)=>b.e.at.localeCompare(a.e.at)).forEach(({e,index}) => {
+    const detail = e.type==='water' ? e.ml+' ml de água' : e.type==='sleep' ? 'Sono de '+e.start+' às '+e.at : e.food+(e.grams?' · '+e.grams+' g':'');
+    const button = row('log',e.type,e.type==='sleep'?formatSleep(e.duration):e.at,detail,() => openForm(e.type,{index,original:e}));
+    button.dataset.index = index;
   });
 }
 function enter() {
-  save('viva.started',true);
+  if (!readLocal('viva.started')) save('viva.started',true);
   el('welcome').hidden = true;
   el('home').hidden = false;
   render();
 }
-function openForm(id) {
+const sleepForm = el('sleep');
+sleepForm.oninput = () => {
+  const {start,at} = sleepForm.elements;
+  const total = duration(start.value,at.value);
+  el('duration').textContent = total ? 'Tempo de sono · '+formatSleep(total) : '';
+};
+const waterForm = el('water');
+waterForm.oninput = () => {
+  for (const btn of waterForm.querySelectorAll('.row button'))
+    btn.setAttribute('aria-pressed', String(waterForm.elements.ml.valueAsNumber===parseInt(btn.textContent)));
+};
+for (const btn of waterForm.querySelectorAll('.row button')) btn.onclick=()=>{
+  waterForm.elements.ml.value = parseInt(btn.textContent);
+  waterForm.oninput();
+};
+function openForm(id,previous) {
   for (const f of document.forms) f.hidden = f.id !== id;
   const form = el(id);
   form.reset();
   el('foods').replaceChildren();
   el('error').textContent = '';
+  el('record-date').textContent = id==='prefs' ? '' : formatDate.format(dateField.valueAsDate);
   if (form.elements.at) form.elements.at.value = now();
-  const profile = readLocal(planKeys.profile);
+  const profile = plan?.profile || readLocal(planKeys.profile);
   const clock = num => pad(Math.floor(num))+':'+pad(Math.round((num%1)*60));
-  const prefs = readLocal('viva.prefs') || {wake:clock(profile?.hora_acorda ?? 7),bed:clock(profile?.hora_dorme ?? 22.5)};
-  if (id==='prefs') {
-    for (const [field,value] of Object.entries(prefs)) {
-      const input = form.elements.namedItem(field);
-      if (input.type==='checkbox') input.checked = value;
-      else input.value = value;
-    }
-  }
+  const prefs = {wake:clock(profile?.hora_acorda ?? 7),bed:clock(profile?.hora_dorme ?? 22.5),...readLocal('viva.prefs')};
   if (id==='sleep') {
-    const last = entries().find(e=>e.type==='sleep');
-    el('replace').textContent = last ? 'Salvar vai atualizar o sono registrado nesta data.' : '';
-    form.elements.start.value = last?.start || prefs.bed;
-    form.elements.at.value = last?.at || prefs.wake;
+    const list = entries();
+    const index = list.findIndex(e=>e.type==='sleep');
+    if (!previous && index>=0) previous = {index,original:list[index]};
+    form.elements.start.value = prefs.bed;
+    form.elements.at.value = prefs.wake;
   }
+  editing = previous;
+  for (const [field,value] of Object.entries(id==='prefs' ? prefs : editing?.original || {})) {
+    const input = form.elements.namedItem(field);
+    if (!input) continue;
+    if (input.type==='checkbox') input.checked = !!value;
+    else input.value = value;
+  }
+  if (id==='water' || id==='sleep') form.oninput();
+  if (id==='meal' && !foods) loadFoods();
   const title = form.querySelector('h2');
+  if (id!=='prefs') {
+    const submit = form.querySelector('.btn');
+    title.dataset.original ||= title.textContent;
+    submit.dataset.original ||= submit.textContent;
+    const label = {water:'água',meal:'refeição',sleep:'sono'}[id];
+    title.lastChild.textContent = editing ? 'Editar '+label : title.dataset.original;
+    submit.lastChild.textContent = editing ? 'Salvar alterações' : submit.dataset.original;
+  }
+  el('delete-entry').hidden = !editing;
   title.id = id+'-title';
   panel.setAttribute('aria-labelledby',title.id);
   panel.showModal();
   panel.scrollTop=0;
 }
+el('delete-entry').onclick = () => {
+  if (editing && confirm('Excluir este registro?')) record(null,editing);
+};
 async function reminders(prefs) {
   if (!window.Capacitor) return;
   const plugin = window.Capacitor.Plugins.LocalNotifications;
@@ -175,10 +345,21 @@ async function reminders(prefs) {
 el('prefs').onsubmit = async event => {
   event.preventDefault();
   const prefs = Object.fromEntries(new FormData(event.target));
+  if (prefs.wake===prefs.bed) {
+    el('error').textContent='Escolha horários diferentes para acordar e dormir.';
+    return;
+  }
+  const submit = event.target.querySelector('.btn');
+  submit.disabled = true;
   try {
     await reminders(prefs);
-    if (save('viva.prefs',prefs)) { panel.close(); enter(); }
+    if (save('viva.prefs',prefs)) {
+      window.dispatchEvent(new Event('routinechange'));
+      panel.close();
+      enter();
+    }
   } catch (error) { el('error').textContent = error.message; }
+  finally { submit.disabled = false; }
 };
 for (const type of ['sleep','water','meal']) {
   el(type).onsubmit = event => {
@@ -186,15 +367,18 @@ for (const type of ['sleep','water','meal']) {
     const entry = {type,...Object.fromEntries(new FormData(event.target))};
     if (type==='water') entry.ml = Number(entry.ml);
     if (type==='sleep') {
-      entry.duration = (minutes(entry.at)-minutes(entry.start)+1440)%1440;
+      entry.duration = duration(entry.start,entry.at);
       if (!entry.duration) { el('error').textContent='Escolha horários diferentes.'; return; }
     }
-    if (type==='meal' && !entry.food.trim()) { el('error').textContent='Informe o que comeu.'; return; }
-    record(entry);
+    if (type==='meal') {
+      entry.food = entry.food.trim();
+      if (!entry.food) { el('error').textContent='Informe o que comeu.'; return; }
+      if (editing?.original.food===entry.food && editing.original.slot) entry.slot=editing.original.slot;
+    }
+    record(entry,editing);
   };
 }
 for (const btn of document.querySelectorAll('[data-open]')) btn.onclick=()=>openForm(btn.dataset.open);
-for (const btn of document.querySelectorAll('#water .row button')) btn.onclick=()=>el('water').elements.ml.value=parseInt(btn.textContent);
 el('settings').onclick = el('quick').onclick = event => {
   event.preventDefault();
   openForm('prefs');
@@ -210,8 +394,10 @@ el('full').onclick = ()=>save('viva.started',true);
 el('close').onclick = ()=>panel.close();
 el('web-reminders').hidden = el('web-data').hidden = !!window.Capacitor;
 function refresh() {
+  const wasToday = dateField.value === dateField.max;
   dateField.max = today();
-  dateField.value = today();
+  if (wasToday || !dateField.value || dateField.value>dateField.max) dateField.value = dateField.max;
+  plan = readLocal(planKeys.plan);
   if (readLocal('viva.started') || readLocal(planKeys.profile)) enter();
   else el('welcome').hidden=false;
   if (location.hash==='#rotina') {
@@ -219,11 +405,16 @@ function refresh() {
     openForm('prefs');
   }
 }
-dateField.onchange = () => {
-  if (!dateField.value || !dateField.validity.valid) dateField.value=today();
-  render();
-};
-window.addEventListener('pageshow',refresh);
-document.addEventListener('visibilitychange',()=>{
-  if (!document.hidden && dateField.max!==today() && !panel.open) refresh();
+function onResume() {
+  if (!panel.open && !document.hidden && dateField.max!==today()) refresh();
+}
+panel.addEventListener('close',onResume);
+window.addEventListener('pageshow',event=>{ if (event.persisted) refresh(); });
+window.addEventListener('storage',event=>{
+  if (!event.key || event.key===planKeys.plan) plan = readLocal(planKeys.plan);
+  else if (event.key!=='viva.prefs' && !event.key.startsWith('viva.day.')) return;
+  if (!el('home').hidden) render();
 });
+document.addEventListener('visibilitychange',onResume);
+setInterval(onResume,60000);
+refresh();

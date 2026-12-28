@@ -7,6 +7,8 @@
   <meta name="theme-color" content="#087c59">
   <meta name="description" content="Gerador gratuito de plano alimentar semanal com cálculo de calorias, receitas práticas, lista de compras por setor e exportação em PDF.">
   <title>Viva · Meu plano alimentar</title>
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="preload" href="./prato.webp" as="image" fetchpriority="high">
   <script src="./viva.js"></script>
   <link rel="preload" href="./jakarta.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./viva.css">
@@ -33,13 +35,14 @@
 </header>
 
   <main id="main-content" class="container main-shell">
-    <aside id="reminder" class="no-print" role="status"></aside>
+    <div id="reminder" class="no-print" role="status"></div>
     <!-- TELA 1: FORMULÁRIO DE ANAMNESE -->
     <section id="intake-section" class="intake-section" aria-labelledby="intake-heading">
+      <button id="btn-cancel-profile" class="btn btn-secondary btn-small" data-icon="back" type="button" hidden>Voltar ao plano</button>
       <div class="hero food">
         <span class="eyebrow" data-icon="leaf">Planejamento semanal</span>
         <h1 id="intake-heading">Meu plano alimentar</h1>
-        <p>Monte o cardápio de 7 dias com receitas e lista de compras para a sua rotina.</p>
+        <p>Planeje sua semana com horários, receitas e uma lista de compras.</p>
       </div>
       <div class="intake-tabs" role="tablist" aria-label="Etapas do preenchimento">
         <button type="button" class="tab-btn is-active" id="intake-tab-btn-1" data-intake-tab="intake-step-1" role="tab" aria-controls="intake-step-1" aria-selected="true"><span class="step">1</span>Perfil</button>
@@ -53,11 +56,11 @@
 
         <div id="intake-step-1" class="intake-panel is-active" role="tabpanel" aria-labelledby="intake-tab-btn-1">
           <fieldset class="form-group-card">
-            <legend data-icon="user">Seus dados</legend>
+            <legend><h2 data-icon="user">Seus dados</h2></legend>
             <div class="form-grid personal">
               <div class="field">
                 <label for="nome">Seu nome</label>
-                <input type="text" id="nome" name="nome" placeholder="Como podemos te chamar?" autocomplete="given-name" required>
+                <input type="text" maxlength="80" id="nome" name="nome" placeholder="Como podemos te chamar?" autocomplete="given-name" required>
               </div>
 
 
@@ -71,17 +74,17 @@
 
               <div class="field">
                 <label for="idade">Idade (anos)</label>
-                <input type="number" id="idade" name="idade" min="16" max="100" value="45" required>
+                <input type="number" inputmode="numeric" id="idade" name="idade" min="16" max="100" value="45" required>
               </div>
 
               <div class="field">
                 <label for="peso">Peso atual (kg)</label>
-                <input type="number" id="peso" name="peso" min="35" max="250" step="0.1" value="72" required>
+                <input type="number" inputmode="decimal" id="peso" name="peso" min="35" max="250" step="0.1" value="72" required>
               </div>
 
               <div class="field">
                 <label for="altura">Altura (cm)</label>
-                <input type="number" id="altura" name="altura" min="130" max="220" value="168" required>
+                <input type="number" inputmode="numeric" id="altura" name="altura" min="130" max="220" value="168" required>
               </div>
             </div>
             <h3 id="goal-title" data-icon="target">Qual é seu objetivo?</h3>
@@ -100,7 +103,7 @@
 
         <div id="intake-step-2" class="intake-panel" role="tabpanel" aria-labelledby="intake-tab-btn-2" hidden>
           <fieldset class="form-group-card">
-            <legend data-icon="clock">Sua rotina e suas refeições</legend>
+            <legend><h2 data-icon="clock">Sua rotina e suas refeições</h2></legend>
             <div class="work-toggle-row">
               <label class="check-pill">
                 <input type="checkbox" id="trabalha_atualmente" name="trabalha_atualmente">
@@ -224,7 +227,7 @@
 
         <div id="intake-step-3" class="intake-panel" role="tabpanel" aria-labelledby="intake-tab-btn-3" hidden>
           <fieldset class="form-group-card">
-            <legend data-icon="heart">Restrições e saúde</legend>
+            <legend><h2 data-icon="heart">Restrições e saúde</h2></legend>
             <p class="field-hint">Marque as restrições alimentares que o cardápio deve considerar.</p>
             <div class="checkbox-grid">
               <label class="check-pill">
@@ -308,13 +311,13 @@
 
         <div id="intake-step-4" class="intake-panel" role="tabpanel" aria-labelledby="intake-tab-btn-4" hidden>
           <fieldset class="form-group-card">
-            <legend data-icon="meal">O que você prefere evitar?</legend>
+            <legend><h2 data-icon="meal">O que você prefere evitar?</h2></legend>
             <p class="field-hint">Pesquise e marque os alimentos comuns que você prefere evitar. O cardápio será montado sem eles.</p>
 
             <div class="food-search-bar">
               <div class="field">
                 <label for="food-search">Pesquisar alimento</label>
-                <input type="search" id="food-search" placeholder="Digite para filtrar: ex. mamão, frango, brócolis, aveia">
+                <input type="search" id="food-search" placeholder="Ex. mamão ou frango">
               </div>
               <div class="food-search-meta">
                 <span id="food-selected-summary" class="shopping-progress">0 selecionados</span>
@@ -326,7 +329,7 @@
 
             <div class="field field-full">
               <label for="aversoes">Outro alimento que não está na lista (opcional, separado por vírgula)</label>
-              <input type="text" id="aversoes" name="aversoes" placeholder="Ex.: coentro, quiabo, berinjela">
+              <input type="text" maxlength="600" id="aversoes" name="aversoes" placeholder="Ex.: coentro, quiabo, berinjela">
             </div>
           </fieldset>
 
@@ -362,7 +365,10 @@
 
       <!-- Resumo de Metas vs Média Real -->
       <section class="targets-section" aria-label="Metas diárias de calorias e nutrientes">
-        <h2 data-icon="chart">Médias diárias do plano</h2>
+        <div class="row metrics-heading">
+          <h2 data-icon="chart">Médias diárias do plano</h2>
+          <button type="button" class="no-print" id="toggle-metrics" aria-expanded="true" aria-controls="metrics-grid">Ocultar</button>
+        </div>
         <div class="metrics-grid" id="metrics-grid"></div>
         <button id="plan-notes" class="no-print" type="button" aria-expanded="true" aria-controls="plan-info" data-icon="list">Cálculos e ajustes do plano</button>
         <div id="plan-info">
@@ -373,14 +379,14 @@
 
       <!-- Navegação por abas (ocultada na impressão) -->
       <nav class="tab-nav no-print" role="tablist" aria-label="Seções do plano alimentar">
-        <button type="button" class="tab-btn is-active" data-tab="tab-cardapio" role="tab" aria-selected="true" data-icon="calendar">Cardápio</button>
-        <button type="button" class="tab-btn" data-tab="tab-receitas" role="tab" aria-selected="false" data-icon="chef">Receitas</button>
-        <button type="button" class="tab-btn" data-tab="tab-congelados" role="tab" aria-selected="false" data-icon="ice">Congelados</button>
-        <button type="button" class="tab-btn" data-tab="tab-compras" role="tab" aria-selected="false" data-icon="basket">Compras</button>
+        <button type="button" class="tab-btn is-active" data-tab="tab-cardapio" id="btn-tab-cardapio" role="tab" aria-controls="tab-cardapio" aria-selected="true" data-icon="calendar">Cardápio</button>
+        <button type="button" class="tab-btn" data-tab="tab-receitas" id="btn-tab-receitas" role="tab" aria-controls="tab-receitas" aria-selected="false" data-icon="chef">Receitas</button>
+        <button type="button" class="tab-btn" data-tab="tab-congelados" id="btn-tab-congelados" role="tab" aria-controls="tab-congelados" aria-selected="false" data-icon="ice">Congelados</button>
+        <button type="button" class="tab-btn" data-tab="tab-compras" id="btn-tab-compras" role="tab" aria-controls="tab-compras" aria-selected="false" data-icon="basket">Compras</button>
       </nav>
 
       <!-- ABA 1: CARDÁPIO -->
-      <section id="tab-cardapio" class="tab-panel is-active">
+      <section id="tab-cardapio" role="tabpanel" aria-labelledby="btn-tab-cardapio" class="tab-panel is-active">
         <div class="day-selector no-print" id="day-selector" role="tablist" aria-label="Dias da semana"></div>
         <div id="day-detail-container" class="day-detail-container"></div>
         <!-- Visão completa dos 7 dias usada apenas na impressão/PDF -->
@@ -388,16 +394,22 @@
       </section>
 
       <!-- ABA 2: RECEITAS -->
-      <section id="tab-receitas" class="tab-panel" hidden>
+      <section id="tab-receitas" role="tabpanel" aria-labelledby="btn-tab-receitas" class="tab-panel" hidden>
         <div class="section-head">
           <h2 data-icon="chef">Receitas da semana</h2>
           <p class="section-sub">Ingredientes em peso cru ou pronto conforme indicado. Itens marcados como estimativa usam medida caseira padrão.</p>
+        </div>
+        <div class="recipe-search row no-print">
+          <label class="field" data-icon="search">
+            <input type="search" id="recipe-search" placeholder="Buscar receita ou ingrediente" aria-label="Buscar receita ou ingrediente" aria-controls="recipes-container" autocomplete="off">
+          </label>
+          <span id="recipe-count" role="status"></span>
         </div>
         <div id="recipes-container" class="recipes-grid"></div>
       </section>
 
       <!-- ABA 3: CONGELADOS -->
-      <section id="tab-congelados" class="tab-panel" hidden>
+      <section id="tab-congelados" role="tabpanel" aria-labelledby="btn-tab-congelados" class="tab-panel" hidden>
         <div class="section-head">
           <h2 data-icon="ice">Preparos em lote para congelar</h2>
           <p class="section-sub">Cozinhe uma vez, separe em potes por porção e descongele conforme os dias do cardápio.</p>
@@ -406,11 +418,11 @@
       </section>
 
       <!-- ABA 4: LISTA DE COMPRAS -->
-      <section id="tab-compras" class="tab-panel" hidden>
+      <section id="tab-compras" role="tabpanel" aria-labelledby="btn-tab-compras" class="tab-panel" hidden>
         <div class="section-head shopping-head">
           <div>
             <h2 data-icon="basket">Lista de compras da semana</h2>
-            <p class="section-sub">Quantidades somadas em peso de compra, separadas por setor. Suas marcações ficam salvas neste aparelho.</p>
+            <p class="section-sub">Os totais por setor não incluem a ceia opcional. As marcações ficam salvas neste aparelho.</p>
           </div>
           <div class="shopping-controls no-print">
             <span id="shopping-progress" class="shopping-progress">0 de 0 marcados</span>
@@ -426,10 +438,10 @@
     </section>
   </main>
 
-  <footer class="container footer no-print" data-icon="shield">Os dados ficam neste dispositivo. Referências nutricionais disponíveis no plano.</footer>
+  <footer class="container footer no-print" data-icon="shield">Seus dados ficam neste dispositivo. As quantidades nutricionais são estimativas.</footer>
 
-  <script src="./recipes.js"></script>
-  <script src="./engine.js"></script>
-  <script src="./app.js"></script>
+  <script defer src="./recipes.js"></script>
+  <script defer src="./engine.js"></script>
+  <script defer src="./app.js"></script>
 </body>
 </html>

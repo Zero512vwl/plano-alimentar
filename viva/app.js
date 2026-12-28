@@ -1,9 +1,6 @@
 // Controlador da interface, persistência em localStorage e exportação para PDF
 (function () {
-  const STORAGE_PROFILE_KEY = planKeys.profile;
-  const STORAGE_PLAN_KEY = planKeys.plan;
-  const STORAGE_CHECKS_KEY = planKeys.checks;
-
+  const requestedDay = new URLSearchParams(location.search).get("dia");
   const intakeSection = document.getElementById("intake-section");
   const planSection = document.getElementById("plan-section");
   const headerActions = document.getElementById("header-actions");
@@ -11,6 +8,7 @@
   const formError = document.getElementById("form-error");
 
   const btnEditProfile = document.getElementById("btn-edit-profile");
+  const btnCancelProfile = document.getElementById("btn-cancel-profile");
   const btnExportPdf = document.getElementById("btn-export-pdf");
   const btnCopyShopping = document.getElementById("btn-copy-shopping");
   const btnClearChecks = document.getElementById("btn-clear-checks");
@@ -80,8 +78,9 @@
   ];
 
   let currentPlan = null;
-  let activeDayIndex = 0;
-  let checkedItems = loadCheckedItems();
+  let activeDayIndex = /^[0-6]$/.test(requestedDay) ? Number(requestedDay) : (new Date().getDay() + 6) % 7;
+  let checkedItems = readLocal(planKeys.checks) || {};
+  let planSaved = true;
   let selectedDislikes = new Set();
   let foodSearchQuery = "";
   let customMealHours = {};
@@ -94,54 +93,34 @@
       .trim();
   }
 
-  function loadCheckedItems() {
+  function saveLocal(key, data) {
     try {
-      const raw = localStorage.getItem(STORAGE_CHECKS_KEY);
-      return raw ? JSON.parse(raw) : {};
+      localStorage.setItem(key, JSON.stringify(data));
+      return true;
     } catch {
-      return {};
+      if (!document.getElementById("save-warning")) {
+        const notice = document.createElement("p");
+        notice.id = "save-warning";
+        notice.className = "form-error no-print";
+        notice.setAttribute("role", "alert");
+        notice.textContent = "Não foi possível salvar as alterações neste dispositivo. Salve o plano em PDF antes de sair.";
+        intakeSection.before(notice);
+      }
+      return false;
     }
   }
 
   function saveCheckedItems() {
-    try {
-      localStorage.setItem(STORAGE_CHECKS_KEY, JSON.stringify(checkedItems));
-    } catch {
-      // Ignora erro se localStorage estiver bloqueado
-    }
+    // Não grave a lista de um plano temporário sobre as compras do plano anterior.
+    if (planSaved) saveLocal(planKeys.checks, checkedItems);
   }
 
-  function loadProfile() {
-    try {
-      const raw = localStorage.getItem(STORAGE_PROFILE_KEY);
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
-  }
-
-  function saveProfile(profile) {
-    try {
-      localStorage.setItem(STORAGE_PROFILE_KEY, JSON.stringify(profile));
-    } catch {
-      // Ignora erro se localStorage estiver bloqueado
-    }
-  }
-
-  function loadSavedPlan() {
-    try {
-      const raw = localStorage.getItem(STORAGE_PLAN_KEY);
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
-  }
-
-  function savePlan(plan) {
-    try {
-      localStorage.setItem(STORAGE_PLAN_KEY, JSON.stringify(plan));
-    } catch {
-      // Ignora erro se localStorage estiver bloqueado
+  function savePlan(plan, newProfile) {
+    const saveAll = newProfile || !planSaved;
+    planSaved = saveLocal(planKeys.plan, plan);
+    if (planSaved && saveAll) {
+      saveLocal(planKeys.profile, plan.profile);
+      saveCheckedItems();
     }
   }
 
@@ -288,13 +267,45 @@
     };
   }
 
-  function validateProfile(p) {
-    if (!p.nome) return "Por favor, informe o seu nome.";
-    if (!p.idade || p.idade < 16 || p.idade > 100) return "Informe uma idade válida entre 16 e 100 anos.";
-    if (!p.peso || p.peso < 35 || p.peso > 250) return "Informe um peso válido em kg (entre 35 e 250).";
-    if (!p.altura || p.altura < 130 || p.altura > 220) return "Informe uma altura válida em cm (entre 130 e 220).";
-    return null;
+  function clearFormError() {
+    const invalid = form.querySelector('[aria-invalid="true"]');
+    if (invalid) {
+      invalid.removeAttribute("aria-invalid");
+      invalid.removeAttribute("aria-describedby");
+    }
+    formError.hidden = true;
   }
+
+  function validateProfile(panel) {
+    clearFormError();
+    const messages = {
+      nome: "Informe o seu nome.",
+      idade: "Informe a idade em anos completos, entre 16 e 100.",
+      peso: "Informe o peso entre 35 e 250 kg, com até uma casa decimal.",
+      altura: "Informe a altura em centímetros inteiros, entre 130 e 220."
+    };
+    const bedtime = document.getElementById("time_hora_dorme");
+    const wake = document.getElementById("time_hora_acorda");
+    if (bedtime.value && bedtime.value === wake.value) {
+      messages.time_hora_dorme = "Escolha horários diferentes para acordar e dormir.";
+    }
+    const invalid = [...panel.querySelectorAll("input:not([type=range]), select")].find(field =>
+      !field.disabled && (!field.validity.valid || (field.required && !field.value.trim()) ||
+        (field === bedtime && messages.time_hora_dorme))
+    );
+    if (!invalid) return true;
+    switchIntakeTab(invalid.closest(".intake-panel").id);
+    formError.textContent = messages[invalid.id] || invalid.validationMessage || "Confira este campo.";
+    formError.hidden = false;
+    invalid.setAttribute("aria-invalid", "true");
+    invalid.setAttribute("aria-describedby", formError.id);
+    invalid.focus();
+    return false;
+  }
+
+  form.addEventListener("input", event => {
+    if (event.target.hasAttribute("aria-invalid")) clearFormError();
+  });
 
   function renderMetrics(plan) {
     const { targets, weeklyAvg } = plan;
@@ -377,187 +388,201 @@
     }
   }
 
-  function renderDayDetail(day, dayIdx, isPrint) {
-    const mealsHtml = day.meals
-      .map((m, mealIdx) => {
-        const r = m.recipe;
-        const options = m.options || [r];
-        const activeOptIdx = m.activeOptionIndex || 0;
-
-        const ingList = r.ingredients
-          .map((ing) => {
-            const estBadge = ing.estimated ? '<span class="badge-estimate">estimativa</span>' : "";
-            const hint = ing.unitHint ? ` (${escapeHtml(ing.unitHint)})` : "";
-            const kcalText = typeof ing.kcal === "number" ? ` <span class="ing-kcal">(${ing.kcal} kcal)</span>` : "";
-            return `<li><strong>${ing.grams} g</strong> de ${escapeHtml(ing.name)}${hint}${kcalText}${estBadge}</li>`;
-          })
-          .join("");
-
-        const freezeTag = r.freezable
-          ? '<span class="badge-freeze">Congelável em lote</span>'
-          : "";
-
-        const routineTag = m.routineBadge
-          ? `<span class="badge-freeze">${escapeHtml(m.routineBadge)}</span>`
-          : "";
-
-        const optionalTag = m.isOptional
-          ? '<span class="badge-optional">Opcional: fora da meta principal</span>'
-          : "";
-
-        const swapBtn = !isPrint
-          ? `<button type="button" class="btn btn-secondary btn-small btn-swap no-print" data-day-idx="${dayIdx}" data-meal-idx="${mealIdx}">${vivaIcon("swap")} Trocar</button>`
-          : "";
-
-        const optionTabsHtml =
-          !isPrint && options.length > 1
-            ? `<div class="meal-option-pills no-print" role="group" aria-label="Opções da refeição">
-                ${options
-                  .map((opt, optIdx) => {
-                    const hasWhey = (opt.tags || []).includes("whey");
-                    const labelPrefix = hasWhey
-                      ? `Opção ${optIdx + 1} com Whey`
-                      : `Opção ${optIdx + 1}`;
-                    return `
-                  <button type="button" aria-pressed="${optIdx === activeOptIdx}" class="opt-pill ${optIdx === activeOptIdx ? "is-active" : ""}" data-day-idx="${dayIdx}" data-meal-idx="${mealIdx}" data-opt-idx="${optIdx}">
-                    ${labelPrefix} (${opt.macros.kcal} kcal)
-                  </button>
-                `;
-                  })
-                  .join("")}
-              </div>`
-            : "";
-
-        const otherOptions = options
-          .map((opt, idx) => ({ opt, idx }))
-          .filter((entry) => entry.idx !== activeOptIdx);
-
-        const alternativesHtml =
-          otherOptions.length > 0
-            ? isPrint
-              ? `<p class="print-alt-line"><strong>Substituições equivalentes:</strong> ${otherOptions
-                  .map(({ opt, idx }) => `Opção ${idx + 1}: ${escapeHtml(opt.name)} (${opt.macros.kcal} kcal)`)
-                  .join(" | ")}</p>`
-              : `<details class="meal-alternatives no-print">
-                  <summary class="alt-heading">Ver outras opções equivalentes (${otherOptions.length})</summary>
-                  <ul class="alt-list">
-                    ${otherOptions
-                      .map(({ opt, idx }) => {
-                        const hasWhey = (opt.tags || []).includes("whey");
-                        const wheyTag = hasWhey ? " [Com Whey]" : "";
-                        const shortIngs = opt.ingredients
-                          .map((i) => `${i.grams}g ${escapeHtml(i.name)} (${i.kcal || 0} kcal)`)
-                          .join(", ");
-                        return `<li><strong>Opção ${idx + 1}${wheyTag}: ${escapeHtml(opt.name)}</strong> (${opt.macros.kcal} kcal | P ${opt.macros.protein}g | C ${opt.macros.carbs}g | G ${opt.macros.fat}g) <span class="alt-ings">${shortIngs}</span></li>`;
-                      })
-                      .join("")}
-                  </ul>
-                </details>`
-            : "";
-
-        return `
-          <article class="meal-card ${m.isOptional ? "meal-card-optional" : ""}">
-            <div class="meal-card-top">
-              <span class="meal-slot-label">${vivaIcon("clock")}${escapeHtml(m.slotLabel.replace(" | ", " · "))}</span>
-              ${swapBtn}
-            </div>
-            ${optionTabsHtml}
-            <h3>${escapeHtml(r.name)}</h3>
-            <div class="meal-badges">${freezeTag}${routineTag}${optionalTag}</div>
-            <p class="meal-macros"><strong>${r.macros.kcal} kcal</strong> · Proteína ${r.macros.protein} g · Carboidratos ${r.macros.carbs} g · Gordura ${r.macros.fat} g · Fibras ${r.macros.fiber} g</p>
-            <ul class="meal-ingredients">${ingList}</ul>
-            ${alternativesHtml}
-          </article>
-        `;
+  function ingredientList(recipe) {
+    return recipe.ingredients
+      .map((ing) => {
+        const estBadge = ing.estimated ? '<span class="badge-estimate">estimativa</span>' : "";
+        const hint = ing.unitHint ? ` (${escapeHtml(ing.unitHint)})` : "";
+        const kcalText = typeof ing.kcal === "number" ? ` <span class="ing-kcal">(${ing.kcal} kcal)</span>` : "";
+        return `<li><strong>${ing.grams} g</strong> de ${escapeHtml(ing.name)}${hint}${kcalText}${estBadge}</li>`;
       })
       .join("");
+  }
 
-    const ceiaNote = day.optionalCeiaKcal
-      ? ` | Ceia opcional: +${day.optionalCeiaKcal} kcal`
+  function renderMeal(m, mealIdx, isPrint) {
+    const r = m.recipe;
+    const options = m.options || [r];
+    const activeOptIdx = m.activeOptionIndex || 0;
+
+    const ingList = ingredientList(r);
+
+    const freezeTag = r.freezable
+      ? '<span class="badge-freeze">Congelável em lote</span>'
       : "";
 
+    const routineTag = m.routineBadge
+      ? `<span class="badge-freeze">${escapeHtml(m.routineBadge)}</span>`
+      : "";
+
+    const optionalTag = m.isOptional
+      ? '<span class="badge-optional">Opcional: fora da meta principal</span>'
+      : "";
+
+    const swapBtn = !isPrint && options.length > 1
+      ? `<button type="button" class="btn btn-secondary btn-small btn-swap no-print" aria-label="Trocar ${escapeHtml(m.slotLabel)}" data-meal-idx="${mealIdx}">${vivaIcon("swap")} Trocar</button>`
+      : "";
+
+    const optionTabsHtml =
+      !isPrint && options.length > 1
+        ? `<div class="meal-option-pills no-print" role="group" aria-label="Opções de ${escapeHtml(m.slotLabel)}">
+            ${options
+              .map((opt, optIdx) => {
+                const hasWhey = (opt.tags || []).includes("whey");
+                const labelPrefix = hasWhey
+                  ? `Opção ${optIdx + 1} com Whey`
+                  : `Opção ${optIdx + 1}`;
+                return `
+              <button type="button" aria-pressed="${optIdx === activeOptIdx}" class="opt-pill ${optIdx === activeOptIdx ? "is-active" : ""}" data-meal-idx="${mealIdx}" data-opt-idx="${optIdx}">
+                ${labelPrefix} <span>${opt.macros.kcal} kcal</span>
+              </button>
+            `;
+              })
+              .join("")}
+          </div>`
+        : "";
+
+    const otherOptions = options
+      .map((opt, idx) => ({ opt, idx }))
+      .filter((entry) => entry.idx !== activeOptIdx);
+
+    const alternativesHtml =
+      otherOptions.length > 0
+        ? isPrint
+          ? `<p class="print-alt-line"><strong>Substituições equivalentes:</strong> ${otherOptions
+              .map(({ opt, idx }) => `Opção ${idx + 1}: ${escapeHtml(opt.name)} (${opt.macros.kcal} kcal)`)
+              .join(" | ")}</p>`
+          : `<details class="meal-alternatives no-print">
+              <summary class="alt-heading">Ver outras opções equivalentes (${otherOptions.length})</summary>
+              <ul class="alt-list">
+                ${otherOptions
+                  .map(({ opt, idx }) => {
+                    const hasWhey = (opt.tags || []).includes("whey");
+                    const wheyTag = hasWhey ? " [Com Whey]" : "";
+                    const shortIngs = opt.ingredients
+                      .map((i) => `${i.grams}g ${escapeHtml(i.name)} (${i.kcal || 0} kcal)`)
+                      .join(", ");
+                    return `<li><strong>Opção ${idx + 1}${wheyTag}: ${escapeHtml(opt.name)}</strong> (${opt.macros.kcal} kcal | P ${opt.macros.protein}g | C ${opt.macros.carbs}g | G ${opt.macros.fat}g) <span class="alt-ings">${shortIngs}</span></li>`;
+                  })
+                  .join("")}
+              </ul>
+            </details>`
+        : "";
+
     return `
-      <div class="day-header-bar">
-        <h2>${escapeHtml(day.dayName)}</h2>
-        <span class="day-macros-line">Refeições principais · ${day.totals.kcal} kcal · Proteína ${day.totals.protein} g · Carboidratos ${day.totals.carbs} g · Gordura ${day.totals.fat} g · Fibras ${day.totals.fiber} g${ceiaNote}</span>
-      </div>
-      <div class="meals-list">${mealsHtml}</div>
+      <article class="meal-card ${m.isOptional ? "meal-card-optional" : ""}">
+        <div class="meal-card-top">
+          <span class="meal-slot-label">${vivaIcon("clock")}${escapeHtml(m.slotLabel.replace(" | ", " · "))}</span>
+          ${swapBtn}
+        </div>
+        ${optionTabsHtml}
+        <h3>${escapeHtml(r.name)}</h3>
+        <div class="meal-badges">${freezeTag}${routineTag}${optionalTag}</div>
+        <p class="meal-macros"><strong>${r.macros.kcal} kcal</strong> · Proteína ${r.macros.protein} g · Carboidratos ${r.macros.carbs} g · Gordura ${r.macros.fat} g · Fibras ${r.macros.fiber} g</p>
+        <ul class="meal-ingredients">${ingList}</ul>
+        ${alternativesHtml}
+      </article>
     `;
   }
 
+  function renderDaySummary(day) {
+    const totals = day.totals;
+    return `
+      <div class="day-header-bar">
+        <h2>${escapeHtml(day.dayName)} <strong>${totals.kcal} kcal</strong></h2>
+        <div class="day-nutrients" role="group" aria-label="Refeições principais">
+          <span>Proteínas <b>${totals.protein} g</b></span>
+          <span>Carboidratos <b>${totals.carbs} g</b></span>
+          <span>Gorduras <b>${totals.fat} g</b></span>
+          <span>Fibras <b>${totals.fiber} g</b></span>
+          ${day.optionalCeiaKcal ? `<span class="ceia">Ceia opcional · +${day.optionalCeiaKcal} kcal</span>` : ""}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderDayDetail(day, isPrint) {
+    return renderDaySummary(day) +
+      `<div class="meals-list">${day.meals.map((m, idx) => renderMeal(m, idx, isPrint)).join("")}</div>`;
+  }
+
+  const daySelector = document.getElementById("day-selector");
+  const dayDetail = document.getElementById("day-detail-container");
+  const printDays = document.getElementById("print-all-days");
+
+  function selectDay(idx) {
+    activeDayIndex = idx;
+    daySelector.querySelectorAll(".day-pill").forEach((btn, i) => setActiveTab(btn, i === idx));
+    dayDetail.setAttribute("aria-labelledby", "day-tab-" + idx);
+    dayDetail.innerHTML = renderDayDetail(currentPlan.days[idx], false);
+  }
+
   function renderDays(plan) {
-    const selector = document.getElementById("day-selector");
-    selector.innerHTML = plan.days
-      .map(
-        (d, idx) => `
-      <button type="button" class="day-pill ${idx === activeDayIndex ? "is-active" : ""}" data-day-index="${idx}" aria-label="${escapeHtml(d.dayName)}" role="tab" aria-selected="${idx === activeDayIndex}">
+    daySelector.innerHTML = plan.days.map((d, idx) => `
+      <button type="button" id="day-tab-${idx}" class="day-pill" data-day-index="${idx}" aria-label="${escapeHtml(d.dayName)}" role="tab" aria-controls="day-detail-container">
         <span class="day-name">${escapeHtml(d.dayName.split("-")[0])}</span><span class="day-short" aria-hidden="true">${escapeHtml(d.dayName.slice(0,3))}</span>
       </button>
-    `
-      )
-      .join("");
-
-    selector.querySelectorAll(".day-pill").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        activeDayIndex = Number(btn.dataset.dayIndex);
-        renderDays(plan);
-      });
-    });
-
-    const detailContainer = document.getElementById("day-detail-container");
-    detailContainer.innerHTML = renderDayDetail(
-      plan.days[activeDayIndex],
-      activeDayIndex,
-      false
-    );
-
-    detailContainer.querySelectorAll(".opt-pill").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const dIdx = Number(btn.dataset.dayIdx);
-        const mIdx = Number(btn.dataset.mealIdx);
-        const oIdx = Number(btn.dataset.optIdx);
-        window.DietEngine.selectMealOption(plan, dIdx, mIdx, oIdx);
-        savePlan(plan);
-        renderMetrics(plan);
-        renderDays(plan);
-        renderRecipes(plan);
-        renderFreezer(plan);
-        renderShopping(plan);
-      });
-    });
-
-    detailContainer.querySelectorAll(".btn-swap").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const dIdx = Number(btn.dataset.dayIdx);
-        const mIdx = Number(btn.dataset.mealIdx);
-        window.DietEngine.swapMealInPlan(plan, dIdx, mIdx);
-        savePlan(plan);
-        renderMetrics(plan);
-        renderDays(plan);
-        renderRecipes(plan);
-        renderFreezer(plan);
-        renderShopping(plan);
-      });
-    });
-
-    // Preenche a visão completa para impressão / PDF
-    document.getElementById("print-all-days").innerHTML = plan.days
-      .map((d, idx) => `<div class="print-day-block">${renderDayDetail(d, idx, true)}</div>`)
-      .join("");
+    `).join("");
+    dayDetail.setAttribute("role", "tabpanel");
+    selectDay(activeDayIndex);
   }
+
+  daySelector.addEventListener("click", event => {
+    const btn = event.target.closest(".day-pill");
+    if (btn && btn.getAttribute("aria-selected") !== "true") selectDay(Number(btn.dataset.dayIndex));
+  });
+
+  dayDetail.addEventListener("click", event => {
+    const btn = event.target.closest(".opt-pill, .btn-swap");
+    if (!btn || btn.getAttribute("aria-pressed") === "true") return;
+    const {mealIdx, optIdx} = btn.dataset;
+    const idx = Number(mealIdx);
+    const day = currentPlan.days[activeDayIndex];
+    const oldShopping = currentPlan.shopping;
+    if (optIdx === undefined) {
+      window.DietEngine.swapMealInPlan(currentPlan, activeDayIndex, idx);
+    } else {
+      window.DietEngine.selectMealOption(currentPlan, activeDayIndex, idx, Number(optIdx));
+    }
+    savePlan(currentPlan);
+    reconcileChecks(oldShopping, currentPlan.shopping);
+    renderMetrics(currentPlan);
+    invalidatePanels();
+
+    const card = btn.closest(".meal-card");
+    const wasOpen = card.querySelector("details")?.open;
+    card.outerHTML = renderMeal(day.meals[idx], idx, false);
+    dayDetail.querySelector(".day-header-bar").outerHTML = renderDaySummary(day);
+    const updated = dayDetail.querySelectorAll(".meal-card")[idx];
+    if (wasOpen) updated.querySelector("details")?.setAttribute("open", "");
+    const focus = optIdx === undefined ? ".btn-swap" : '[aria-pressed="true"]';
+    updated.querySelector(focus)?.focus({preventScroll: true});
+  });
+
+  const recipeSearch = document.getElementById("recipe-search");
+  const recipeCount = document.getElementById("recipe-count");
+
+  function filterRecipes() {
+    const query = normalizeSearch(recipeSearch.value);
+    let matches = 0;
+    const cards = document.querySelectorAll("#recipes-container .recipe-card");
+    cards.forEach((card, idx) => {
+      const {recipe} = currentPlan.uniqueRecipes[idx];
+      card.hidden = !!query && !normalizeSearch(recipe.name).includes(query) &&
+        !recipe.ingredients.some(ing => normalizeSearch(ing.name).includes(query));
+      if (!card.hidden) matches++;
+    });
+    recipeCount.textContent = matches
+      ? `${matches} de ${cards.length} receitas`
+      : "Nenhuma receita encontrada. Tente outro nome ou ingrediente.";
+  }
+
+  recipeSearch.addEventListener("input", filterRecipes);
 
   function renderRecipes(plan) {
     const container = document.getElementById("recipes-container");
     container.innerHTML = plan.uniqueRecipes
-      .map(({ recipe, count, minKcal, maxKcal }) => {
-        const ingList = recipe.ingredients
-          .map((ing) => {
-            const estBadge = ing.estimated ? '<span class="badge-estimate">estimativa</span>' : "";
-            const hint = ing.unitHint ? ` (${escapeHtml(ing.unitHint)})` : "";
-            const kcalText = typeof ing.kcal === "number" ? ` <span class="ing-kcal">(${ing.kcal} kcal)</span>` : "";
-            return `<li><strong>${ing.grams} g</strong> de ${escapeHtml(ing.name)}${hint}${kcalText}${estBadge}</li>`;
-          })
-          .join("");
+      .map(({ recipe, count, minKcal, maxKcal, isOptional }) => {
+        const ingList = ingredientList(recipe);
 
         const stepsList = recipe.steps
           .map((s) => `<li>${escapeHtml(s)}</li>`)
@@ -565,12 +590,13 @@
 
         const rangeNote =
           typeof minKcal === "number" && typeof maxKcal === "number" && minKcal !== maxKcal
-            ? ` (varia de ${minKcal} a ${maxKcal} kcal entre almoço/jantar)`
+            ? ` (varia de ${minKcal} a ${maxKcal} kcal entre as porções)`
             : "";
 
         return `
           <article class="recipe-card">
             <div>
+              ${isOptional ? '<span class="badge-optional">Ceia opcional</span>' : ""}
               <h3>${vivaIcon("chef")}${escapeHtml(recipe.name)}</h3>
               <p class="meal-macros">Porção base: <strong>${recipe.macros.kcal} kcal</strong>${rangeNote} | P ${recipe.macros.protein}g | C ${recipe.macros.carbs}g | G ${recipe.macros.fat}g | Aparece ${count}x na semana</p>
             </div>
@@ -587,6 +613,7 @@
         `;
       })
       .join("");
+    filterRecipes();
   }
 
   function renderFreezer(plan) {
@@ -619,6 +646,29 @@
     if (bar) {
       const ratio = total > 0 ? Number((checkedCount / total).toFixed(3)) : 0;
       bar.style.setProperty("--progress", String(ratio));
+    }
+  }
+
+  const shoppingTitles = {
+    lote: "1. Compra de Lote e Congelamento",
+    frescos: "2. Compra Fresca da Semana"
+  };
+
+  function reconcileChecks(previous, next) {
+    if (!Object.keys(checkedItems).length) return;
+    const keep = {};
+    for (const [group, title] of Object.entries(shoppingTitles)) {
+      const oldGrams = new Map(previous[group].flatMap(sec => sec.items.map(item => [item.id, item.totalGrams])));
+      for (const sector of next[group]) {
+        for (const item of sector.items) {
+          const key = `${title}::${item.id}`;
+          if (checkedItems[key] && item.totalGrams <= oldGrams.get(item.id)) keep[key] = true;
+        }
+      }
+    }
+    if (Object.keys(keep).length !== Object.keys(checkedItems).length) {
+      checkedItems = keep;
+      saveCheckedItems();
     }
   }
 
@@ -674,47 +724,83 @@
     const container = document.getElementById("shopping-container");
     container.innerHTML =
       renderShoppingGroup(
-        "1. Compra de Lote e Congelamento",
+        shoppingTitles.lote,
         "Carnes, grãos e bases para cozinhar em lote e porcionar.",
         plan.shopping.lote
       ) +
       renderShoppingGroup(
-        "2. Compra Fresca da Semana",
+        shoppingTitles.frescos,
         "Frutas, legumes, folhas, ovos, laticínios e itens do dia a dia.",
         plan.shopping.frescos
       );
 
-    container.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
-      cb.addEventListener("change", () => {
-        const key = cb.dataset.checkKey;
-        if (cb.checked) {
-          checkedItems[key] = true;
-          cb.closest(".shopping-item").classList.add("is-checked");
-        } else {
-          delete checkedItems[key];
-          cb.closest(".shopping-item").classList.remove("is-checked");
-        }
-        saveCheckedItems();
-        updateShoppingProgress();
-      });
-    });
-
     updateShoppingProgress();
   }
 
-  function switchPlanTab(targetId) {
-    const tabBtns = document.querySelectorAll("[data-tab]");
-    const tabPanels = document.querySelectorAll(".tab-panel");
-    tabBtns.forEach((b) => {
-      const active = b.dataset.tab === targetId;
-      b.classList.toggle("is-active", active);
-      b.setAttribute("aria-selected", String(active));
-    });
-    tabPanels.forEach((panel) => {
+  document.getElementById("shopping-container").addEventListener("change", ({target: cb}) => {
+    const key = cb.dataset.checkKey;
+    if (!key) return;
+    if (cb.checked) checkedItems[key] = true;
+    else delete checkedItems[key];
+    cb.closest(".shopping-item").classList.toggle("is-checked", cb.checked);
+    saveCheckedItems();
+    updateShoppingProgress();
+  });
+
+  const panelRenderers = {
+    "tab-receitas": renderRecipes,
+    "tab-congelados": renderFreezer,
+    "tab-compras": renderShopping
+  };
+  const rendered = new Set();
+
+  function invalidatePanels() {
+    rendered.clear();
+    printDays.replaceChildren();
+    recipeSearch.value = "";
+  }
+
+  function ensurePanel(id) {
+    if (rendered.has(id) || !panelRenderers[id]) return;
+    panelRenderers[id](currentPlan);
+    rendered.add(id);
+  }
+
+  function preparePrint() {
+    if (!currentPlan || planSection.hidden) return;
+    for (const id of Object.keys(panelRenderers)) ensurePanel(id);
+    if (!printDays.hasChildNodes()) {
+      printDays.innerHTML = currentPlan.days
+        .map(d => `<div class="print-day-block">${renderDayDetail(d, true)}</div>`)
+        .join("");
+    }
+  }
+
+  window.addEventListener("beforeprint", preparePrint);
+  window.addEventListener("afterprint", () => printDays.replaceChildren());
+
+  function setActiveTab(btn, active) {
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-selected", String(active));
+    btn.tabIndex = active ? 0 : -1;
+  }
+
+  function switchTab(targetId, buttons, key) {
+    buttons.forEach(btn => {
+      const panel = document.getElementById(btn.dataset[key]);
       const active = panel.id === targetId;
+      setActiveTab(btn, active);
       panel.classList.toggle("is-active", active);
       panel.hidden = !active;
     });
+  }
+
+  const planTabs = document.querySelectorAll("[data-tab]");
+  const intakeTabs = document.querySelectorAll("[data-intake-tab]");
+
+  function switchPlanTab(targetId) {
+    ensurePanel(targetId);
+    switchTab(targetId, planTabs, "tab");
   }
 
   const notes = document.getElementById("plan-notes");
@@ -731,8 +817,8 @@
     const hasWarnings = plan.profile.doencas?.length || plan.profile.restricoes?.length ||
       plan.targets.waterRestricted || plan.appliedGuidelines?.some(text => text.startsWith("Aviso"));
     notes.setAttribute("aria-expanded", String(!!hasWarnings));
-    activeDayIndex = 0;
-
+    showMetrics(!!hasWarnings || !window.matchMedia?.("(max-width: 740px)").matches);
+    invalidatePanels();
     document.getElementById("plan-heading").textContent = `Plano semanal de ${plan.profile.nome}`;
     const variacaoText = plan.profile.variacao === "pratica" ? "Modo prático (lotes)" : "Modo variado";
     const actualMainMeals =
@@ -745,9 +831,6 @@
 
     renderMetrics(plan);
     renderDays(plan);
-    renderRecipes(plan);
-    renderFreezer(plan);
-    renderShopping(plan);
 
     switchPlanTab("tab-cardapio");
     intakeSection.hidden = true;
@@ -807,41 +890,43 @@
         ? groupsHtml
         : '<p class="dislike-empty">Nenhum alimento encontrado para essa busca. Você pode digitar no campo abaixo.</p>';
 
-    container.querySelectorAll(".dislike-checkbox").forEach((cb) => {
-      cb.addEventListener("change", () => {
-        if (cb.checked) {
-          selectedDislikes.add(cb.value);
-        } else {
-          selectedDislikes.delete(cb.value);
-        }
-        updateDislikesBadge();
-      });
-    });
-
     updateDislikesBadge();
   }
 
+  document.getElementById("dislikes-picker").addEventListener("change", ({target: cb}) => {
+    if (cb.checked) selectedDislikes.add(cb.value);
+    else selectedDislikes.delete(cb.value);
+    updateDislikesBadge();
+  });
+
   function switchIntakeTab(targetId) {
-    const btns = document.querySelectorAll("[data-intake-tab]");
-    const panels = document.querySelectorAll(".intake-panel");
-
-    btns.forEach((b) => {
-      const active = b.dataset.intakeTab === targetId;
-      b.classList.toggle("is-active", active);
-      b.setAttribute("aria-selected", String(active));
-    });
-
-    panels.forEach((panel) => {
-      const active = panel.id === targetId;
-      panel.classList.toggle("is-active", active);
-      panel.hidden = !active;
-    });
+    clearFormError();
+    switchTab(targetId, intakeTabs, "intakeTab");
   }
+
+  const strip = document.getElementById("schedule-preview-strip");
+  strip.innerHTML = `
+    <span class="schedule-strip-title">Refeições · Toque no horário para ajustar</span>
+    <button type="button" class="btn btn-secondary btn-small" hidden>Restaurar horários sugeridos</button>
+  `;
+  const restoreHours = strip.querySelector("button");
+  restoreHours.addEventListener("click", () => {
+    customMealHours = {};
+    updateSchedulePreview();
+    strip.querySelector("input")?.focus();
+  });
+  strip.addEventListener("change", ({target}) => {
+    const key = target.dataset.slotKey;
+    if (!key) return;
+    const time = window.DietEngine.parseTimeStr(target.value);
+    if (time === null) delete customMealHours[key];
+    else customMealHours[key] = time;
+    updateSchedulePreview();
+  });
 
   function updateSchedulePreview() {
     if (!window.DietEngine || !window.DietEngine.formatHour) return;
     const fmt = window.DietEngine.formatHour;
-    const parseTime = window.DietEngine.parseTimeStr;
     const profile = readProfileFromForm();
 
     const tAcorda = document.getElementById("time_hora_acorda");
@@ -883,62 +968,89 @@
     const hasWorkout = profile.atividade !== "sedentario";
     const wrapTreino = document.getElementById("wrap_hora_treino");
     if (wrapTreino) wrapTreino.classList.toggle("is-dimmed", !hasWorkout);
+    form.hora_treino.disabled = tTreino.disabled = !hasWorkout;
 
     const wrapNivelRenal = document.getElementById("wrap_nivel_renal");
     if (wrapNivelRenal) {
       wrapNivelRenal.classList.toggle("is-active", profile.nivel_renal !== "nenhuma");
     }
 
-    const strip = document.getElementById("schedule-preview-strip");
-    if (strip && window.DietEngine.computeDailySchedule) {
-      const slots = window.DietEngine.computeDailySchedule(profile, true);
-      const pillsHtml = slots
-        .map((s) => {
-          const shortName = s.label.split("(")[0].trim();
-          const cls = s.atWork ? "schedule-pill is-work" : "schedule-pill";
-          return `
-            <label class="${cls}">
-              <input type="time" class="meal-time-input" data-slot-key="${escapeHtml(s.key)}" value="${escapeHtml(s.timeStr)}" aria-label="Horário de ${escapeHtml(shortName)}">
-              <span>${escapeHtml(shortName)} (${escapeHtml(s.locationLabel)})</span>
-            </label>
-          `;
-        })
-        .join("");
-      strip.innerHTML = `<span class="schedule-strip-title">Refeições · Toque no horário para ajustar</span> ${pillsHtml}`;
-
-      strip.querySelectorAll(".meal-time-input").forEach((inp) => {
-        inp.addEventListener("change", () => {
-          const parsed = parseTime ? parseTime(inp.value) : null;
-          if (parsed !== null) {
-            customMealHours[inp.dataset.slotKey] = parsed;
-            updateSchedulePreview();
-          }
-        });
-      });
-    }
+    // Preserve o controle em foco enquanto se digitam horas e minutos.
+    const slots = window.DietEngine.computeDailySchedule(profile, true);
+    const pills = new Map([...strip.querySelectorAll("input")].map(input => [input.dataset.slotKey, input]));
+    restoreHours.hidden = !Object.keys(customMealHours).length;
+    let previous = restoreHours;
+    slots.forEach(slot => {
+      const name = slot.label.split("(")[0].trim();
+      let input = pills.get(slot.key);
+      if (!input) {
+        input = document.createElement("input");
+        input.type = "time";
+        input.className = "meal-time-input";
+        input.dataset.slotKey = slot.key;
+        input.setAttribute("aria-label", "Horário de " + name);
+        const label = document.createElement("label");
+        label.className = "schedule-pill";
+        label.append(input, document.createElement("span"));
+      }
+      pills.delete(slot.key);
+      const label = input.parentElement;
+      if (input.value !== slot.timeStr) input.value = slot.timeStr;
+      label.classList.toggle("is-work", slot.atWork);
+      const text = `${name} (${slot.locationLabel})`;
+      if (label.lastChild.textContent !== text) label.lastChild.textContent = text;
+      if (previous.nextElementSibling !== label) strip.insertBefore(label, previous.nextElementSibling);
+      previous = label;
+    });
+    for (const input of pills.values()) input.parentElement.remove();
   }
 
   function setupTabs() {
-    const tabBtns = document.querySelectorAll("[data-tab]");
-
-    tabBtns.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        switchPlanTab(btn.dataset.tab);
+    document.querySelectorAll('[role="tablist"]').forEach(list => {
+      list.addEventListener("keydown", event => {
+        if (event.altKey || event.metaKey || event.ctrlKey) return;
+        const tabs = [...list.querySelectorAll('[role="tab"]')];
+        const index = tabs.indexOf(event.target);
+        if (index < 0) return;
+        let next;
+        switch (event.key) {
+          case "ArrowLeft": next = (index + tabs.length - 1) % tabs.length; break;
+          case "ArrowRight": next = (index + 1) % tabs.length; break;
+          case "Home": next = 0; break;
+          case "End": next = tabs.length - 1; break;
+          default: return;
+        }
+        event.preventDefault();
+        tabs[next].click();
+        tabs[next].focus();
       });
     });
 
-    document.querySelectorAll("[data-intake-tab]").forEach((btn) => {
+    planTabs.forEach(btn => btn.addEventListener("click", () => {
+      switchPlanTab(btn.dataset.tab);
+      // A barra fixa também fica acessível no fim de uma lista longa.
+      const section = document.getElementById(btn.dataset.tab);
+      if (section.getBoundingClientRect().top < btn.parentElement.getBoundingClientRect().bottom) {
+        section.scrollIntoView({block: "start"});
+      }
+    }));
+    switchIntakeTab("intake-step-1");
+    intakeTabs.forEach((btn) => {
       btn.addEventListener("click", () => switchIntakeTab(btn.dataset.intakeTab));
     });
 
     document.querySelectorAll("[data-go]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        if (btn.classList.contains("forward") && !validateProfile(btn.closest(".intake-panel"))) return;
         switchIntakeTab(btn.dataset.go);
         document.querySelector("[data-intake-tab].is-active").focus({ preventScroll: true });
         window.scrollTo({ top: 0, behavior: "auto" });
       });
     });
 
+    document.getElementById("food-search").addEventListener("keydown", event => {
+      if (event.key === "Enter") event.preventDefault();
+    });
     document.getElementById("food-search").addEventListener("input", (e) => {
       foodSearchQuery = e.target.value;
       renderDislikesPicker();
@@ -949,72 +1061,28 @@
       renderDislikesPicker();
     });
 
-    const sliderPairs = [
-      { rangeId: "hora_acorda", timeId: "time_hora_acorda" },
-      { rangeId: "trabalho_inicio", timeId: "time_trabalho_inicio" },
-      { rangeId: "trabalho_fim", timeId: "time_trabalho_fim" },
-      { rangeId: "hora_treino", timeId: "time_hora_treino" },
-      { rangeId: "hora_dorme", timeId: "time_hora_dorme" }
-    ];
-
-    sliderPairs.forEach(({ rangeId, timeId }) => {
-      const rangeEl = document.getElementById(rangeId);
-      const timeEl = document.getElementById(timeId);
-      if (rangeEl) {
-        rangeEl.addEventListener("input", () => {
-          if (timeEl && window.DietEngine && window.DietEngine.formatHour) {
-            timeEl.value = window.DietEngine.formatHour(Number(rangeEl.value));
-          }
-          customMealHours = {};
-          if (rangeId === "trabalho_inicio" || rangeId === "trabalho_fim") {
-            if (
-              form.rotina_trabalho &&
-              (form.rotina_trabalho.value === "casa" || form.rotina_trabalho.value === "nao_trabalha")
-            ) {
-              form.rotina_trabalho.value = "fora_dia_todo";
-            }
-            if (form.armazenamento_trabalho && form.armazenamento_trabalho.value === "em_casa") {
-              form.armazenamento_trabalho.value = "geladeira_micro";
-            }
-          }
-          if (rangeId === "hora_treino" && form.atividade && form.atividade.value === "sedentario") {
-            form.atividade.value = "leve";
-          }
+    for (const id of ["hora_acorda", "trabalho_inicio", "trabalho_fim", "hora_treino", "hora_dorme"]) {
+      const range = document.getElementById(id);
+      const time = document.getElementById("time_" + id);
+      range.addEventListener("input", () => {
+        time.value = window.DietEngine.formatHour(Number(range.value));
+        updateSchedulePreview();
+      });
+      time.addEventListener("input", () => {
+        const parsed = window.DietEngine.parseTimeStr(time.value);
+        if (parsed !== null) {
+          range.value = String(parsed);
           updateSchedulePreview();
-        });
-      }
-      if (timeEl && rangeEl) {
-        timeEl.addEventListener("input", () => {
-          const parsed = window.DietEngine.parseTimeStr
-            ? window.DietEngine.parseTimeStr(timeEl.value)
-            : null;
-          if (parsed !== null) {
-            rangeEl.value = String(parsed);
-            customMealHours = {};
-            if (rangeId === "trabalho_inicio" || rangeId === "trabalho_fim") {
-              if (
-                form.rotina_trabalho &&
-                (form.rotina_trabalho.value === "casa" || form.rotina_trabalho.value === "nao_trabalha")
-              ) {
-                form.rotina_trabalho.value = "fora_dia_todo";
-              }
-              if (form.armazenamento_trabalho && form.armazenamento_trabalho.value === "em_casa") {
-                form.armazenamento_trabalho.value = "geladeira_micro";
-              }
-            }
-            if (rangeId === "hora_treino" && form.atividade && form.atividade.value === "sedentario") {
-              form.atividade.value = "leve";
-            }
-            updateSchedulePreview();
-          }
-        });
-      }
-    });
+        }
+      });
+      time.addEventListener("blur", () => {
+        if (!time.value) time.value = window.DietEngine.formatHour(Number(range.value));
+      });
+    }
 
     const chkTrabalha = document.getElementById("trabalha_atualmente");
     if (chkTrabalha) {
       chkTrabalha.addEventListener("change", () => {
-        customMealHours = {};
         if (chkTrabalha.checked) {
           if (form.rotina_trabalho && form.rotina_trabalho.value === "nao_trabalha") {
             form.rotina_trabalho.value = "fora_dia_todo";
@@ -1034,7 +1102,6 @@
       const el = document.getElementById(id);
       if (el) {
         el.addEventListener("change", () => {
-          customMealHours = {};
           if (id === "rotina_trabalho" && form.armazenamento_trabalho) {
             const val = el.value;
             if (val === "nao_trabalha" && chkTrabalha) {
@@ -1084,39 +1151,48 @@
 
   form.addEventListener("submit", (e) => {
     e.preventDefault();
+    if (!validateProfile(form)) return;
     const profile = readProfileFromForm();
-    const errorMsg = validateProfile(profile);
-    if (errorMsg) {
-      switchIntakeTab("intake-step-1");
-      formError.textContent = errorMsg;
-      formError.hidden = false;
-      formError.focus();
-      return;
-    }
-    formError.hidden = true;
-    checkedItems = {};
-    saveCheckedItems();
-    saveProfile(profile);
     const plan = window.DietEngine.generatePlan(profile);
-    savePlan(plan);
+    checkedItems = {};
+    savePlan(plan, true);
     showPlan(plan);
+    focusHeading("plan-heading");
   });
 
+  function focusHeading(id) {
+    const heading = document.getElementById(id);
+    heading.tabIndex = -1;
+    heading.focus({preventScroll: true});
+  }
+
   btnEditProfile.addEventListener("click", () => {
-    formError.hidden = true;
+    btnCancelProfile.hidden = false;
     switchIntakeTab("intake-step-1");
     planSection.hidden = true;
     intakeSection.hidden = false;
     headerActions.hidden = true;
+    focusHeading("intake-heading");
+    window.scrollTo({ top: 0, behavior: "auto" });
+  });
+
+  btnCancelProfile.addEventListener("click", () => {
+    foodSearchQuery = document.getElementById("food-search").value = "";
+    fillFormFromProfile(currentPlan.profile);
+    intakeSection.hidden = true;
+    planSection.hidden = false;
+    headerActions.hidden = false;
+    btnEditProfile.focus({preventScroll: true});
     window.scrollTo({ top: 0, behavior: "auto" });
   });
 
   btnExportPdf.addEventListener("click", () => {
+    preparePrint();
     window.print();
   });
 
   function formatShoppingForWhatsApp(plan) {
-    const lines = [`*Lista de Compras da Semana — ${plan.profile.nome}*`, ""];
+    const lines = [`*Lista de Compras da Semana — ${plan.profile.nome}*`, "A ceia opcional não está incluída.", ""];
     const hasAnyChecked = Object.keys(checkedItems).length > 0;
 
     const appendGroup = (title, sectors) => {
@@ -1142,58 +1218,39 @@
       }
     };
 
-    appendGroup("1. Compra de Lote e Congelamento", plan.shopping.lote);
-    appendGroup("2. Compra Fresca da Semana", plan.shopping.frescos);
+    appendGroup(shoppingTitles.lote, plan.shopping.lote);
+    appendGroup(shoppingTitles.frescos, plan.shopping.frescos);
 
-    if (hasAnyChecked && lines.length <= 2) {
+    if (hasAnyChecked && lines.length === 3) {
       lines.push("Todos os itens da lista já foram marcados!");
     }
     return lines.join("\n").trim();
   }
 
-  if (btnCopyShopping) {
-    btnCopyShopping.addEventListener("click", () => {
-      if (!currentPlan) return;
-      const text = formatShoppingForWhatsApp(currentPlan);
-      const showCopied = () => {
-        const label = btnCopyShopping.querySelector("span");
-        label.textContent = "Copiado para WhatsApp!";
-        setTimeout(() => {
-          label.textContent = "Copiar para WhatsApp";
-        }, 2500);
-      };
-
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(showCopied).catch(() => {
-          const ta = document.createElement("textarea");
-          ta.value = text;
-          ta.setAttribute("readonly", "");
-          ta.style.position = "fixed";
-          ta.style.left = "-9999px";
-          document.body.appendChild(ta);
-          ta.select();
-          try {
-            document.execCommand("copy");
-            showCopied();
-          } catch {}
-          document.body.removeChild(ta);
-        });
-      } else {
-        const ta = document.createElement("textarea");
-        ta.value = text;
-        ta.setAttribute("readonly", "");
-        ta.style.position = "fixed";
-        ta.style.left = "-9999px";
-        document.body.appendChild(ta);
-        ta.select();
-        try {
-          document.execCommand("copy");
-          showCopied();
-        } catch {}
-        document.body.removeChild(ta);
-      }
-    });
-  }
+  let copyTimer;
+  btnCopyShopping.addEventListener("click", async () => {
+    const text = formatShoppingForWhatsApp(currentPlan);
+    const label = btnCopyShopping.querySelector("span");
+    label.setAttribute("aria-live", "polite");
+    clearTimeout(copyTimer);
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.readOnly = true;
+      ta.style.cssText = "position:fixed;left:-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      try { copied = document.execCommand("copy"); } catch {}
+      ta.remove();
+      btnCopyShopping.focus({preventScroll: true});
+    }
+    label.textContent = copied ? "Copiado para WhatsApp!" : "Não foi possível copiar";
+    copyTimer = setTimeout(() => { label.textContent = "Copiar para WhatsApp"; }, 2500);
+  });
 
   btnClearChecks.addEventListener("click", () => {
     if (!window.confirm("Deseja desmarcar todos os itens da lista de compras?")) return;
@@ -1202,25 +1259,29 @@
     if (currentPlan) renderShopping(currentPlan);
   });
 
-
   setupTabs();
-  renderDislikesPicker();
 
-  const savedProfile = loadProfile();
+  const savedPlan = readLocal(planKeys.plan);
+  const savedProfile = savedPlan?.profile || readLocal(planKeys.profile);
   if (!savedProfile) {
+    renderDislikesPicker();
     const routine = readLocal("viva.prefs");
     if (routine) {
       for (const [id, time] of [["time_hora_acorda", routine.wake], ["time_hora_dorme", routine.bed]]) {
+        if (!time) continue;
         const input = document.getElementById(id);
         input.value = time;
         input.dispatchEvent(new Event("input"));
       }
     }
-  }
-  if (savedProfile) {
+  } else {
     fillFormFromProfile(savedProfile);
-    const savedPlan = loadSavedPlan();
-    if (savedPlan && savedPlan.days && savedPlan.days.length === 7) {
+    if (savedPlan?.days?.length === 7 && savedPlan.profile && savedPlan.targets && savedPlan.poolsByCategory &&
+      savedPlan.days.every(day => day?.meals?.length && day.meals.every(m => m?.recipe?.macros && m.recipe.ingredients?.length))) {
+      // Planos legados não incluíam as ceias no índice de receitas.
+      if (savedPlan.uniqueRecipes?.[0]?.isOptional === undefined) {
+        window.DietEngine.recomputePlanAggregates(savedPlan);
+      }
       showPlan(savedPlan);
     } else {
       const plan = window.DietEngine.generatePlan(savedProfile);

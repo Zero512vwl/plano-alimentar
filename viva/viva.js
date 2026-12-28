@@ -13,6 +13,9 @@ function readLocal(key) {
 }
 
 const icons = {
+  search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
+  prev:'M15 6l-6 6 6 6',
+  next:'M9 6l6 6-6 6',
   home:'M3 10 12 3l9 7v9a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2Z',
   book:'M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5Q17 3 12 6v15 M6 9l2 .4M16 9.4l2-.4',
   clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
@@ -66,12 +69,24 @@ function setTheme(mode) {
   toggle.title = dark ? 'Usar tema claro' : 'Usar tema escuro';
   toggle.setAttribute('aria-label',toggle.title);
 }
+function showMetrics(show) {
+  const button = document.getElementById('toggle-metrics');
+  button.setAttribute('aria-expanded',String(show));
+  button.textContent = show ? 'Ocultar' : 'Ver médias';
+  document.getElementById('metrics-grid').hidden = !show;
+}
 syncTheme();
+window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change',syncTheme);
 window.addEventListener('pageshow',syncTheme);
+window.addEventListener('storage', event => {
+  if (!event.key || event.key === planKeys.theme) syncTheme();
+});
 document.addEventListener('DOMContentLoaded', () => {
   for (const item of document.querySelectorAll('[data-icon]')) {
     item.insertAdjacentHTML('afterbegin',vivaIcon(item.dataset.icon));
   }
+  const metrics = document.getElementById('toggle-metrics');
+  if (metrics) metrics.onclick = () => showMetrics(metrics.getAttribute('aria-expanded') !== 'true');
   const toggle = document.getElementById('btn-theme-toggle');
   if (!toggle) return;
   syncTheme();
@@ -83,9 +98,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
 if (!window.Capacitor) {
   if ('serviceWorker' in navigator && window.isSecureContext) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {
-      console.warn('Viva indisponível offline neste navegador.');
-    });
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {
+        console.warn('Viva indisponível offline neste navegador.');
+      });
+    }, {once:true});
   }
   document.addEventListener('DOMContentLoaded', () => {
     const notice = document.getElementById('reminder');
@@ -100,7 +117,9 @@ if (!window.Capacitor) {
       if (notice.textContent !== text) notice.textContent = text;
     }
     checkTime();
-    setInterval(checkTime, 15000);
+    setInterval(() => { if (!document.hidden) checkTime(); }, 15000);
     document.addEventListener('visibilitychange', checkTime);
+    window.addEventListener('storage', checkTime);
+    window.addEventListener('routinechange', checkTime);
   });
 }

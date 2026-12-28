@@ -52,12 +52,16 @@ window.DietEngine = (function () {
     "lan-fruta-pasta-amendoim",
     "lan-whey-fruta-castanha",
     "lan-shake-whey-banana",
-    "alm-shake-substituto-whey",
-    "alm-sanduiche-prato-frango",
     "pre-banana-aveia-canela",
-    "pre-shake-whey-banana",
-    "pre-tapioca-geleia-fruta"
+    "pre-shake-whey-banana"
   ]);
+
+  // Adaptações podem trocar castanhas por claras ou ricota, inclusive em planos já salvos.
+  function canPackSeparately(id, ingredients) {
+    return ROOM_TEMP_PORTABLE_IDS.has(id) && ingredients.every(ing =>
+      /^(Maçã fuji|Banana prata|Aveia|Amendoim torrado|Pasta de amendoim|Whey Protein)/i.test(ing.name)
+    );
+  }
 
   const NO_REHEAT_MAIN_IDS = new Set([
     "alm-sanduiche-prato-frango",
@@ -129,6 +133,7 @@ window.DietEngine = (function () {
     if (sleep - wake > 20) sleep = wake + 16.5;
 
     const awakeSpan = Math.max(10, sleep - wake);
+    const latestCeia = Math.floor(sleep * 4 - 1) / 4;
     const wStart = Number(profile.trabalho_inicio ?? 7);
     const wEnd = Number(profile.trabalho_fim ?? 17);
     const worksOutside = Boolean(
@@ -151,6 +156,8 @@ window.DietEngine = (function () {
       almocoHour = roundQuarter(cafeHour + Math.min(5.25, awakeSpan * 0.34));
     }
 
+    // Em turnos que começam de madrugada, o meio-dia pode cair fora da janela acordada.
+    almocoHour = Math.min(almocoHour, Math.max(cafeHour + 3.5, latestCeia - 6.5));
     let jantarHour = roundQuarter(Math.max(almocoHour + 5.5, sleep - 2.25));
     if (jantarHour <= almocoHour + 3.0) {
       jantarHour = roundQuarter(almocoHour + 4.5);
@@ -160,9 +167,10 @@ window.DietEngine = (function () {
       jantarHour = roundQuarter(Math.max(almocoHour + 4.0, Math.min(sleep - 1.25, wEnd + 0.5)));
     }
 
+    jantarHour = Math.min(jantarHour, latestCeia - 1);
     const lanche1Hour = roundQuarter((cafeHour + almocoHour) / 2);
     const lancheTardeHour = roundQuarter((almocoHour + jantarHour) / 2);
-    const ceiaHour = roundQuarter(Math.max(jantarHour + 1.5, sleep - 0.75));
+    const ceiaHour = Math.min(latestCeia, roundQuarter(Math.max(jantarHour + 1.5, sleep - 0.75)));
 
     const isAtWork = (hour) => {
       if (!worksOutside) return false;
@@ -190,8 +198,8 @@ window.DietEngine = (function () {
 
     const toRel = (h) => {
       const norm = ((Number(h) % 24) + 24) % 24;
-      if (sleep > 24 && norm <= (sleep - 24) + 1.5) return norm + 24;
-      return norm < wake - 1.5 && sleep > 24 ? norm + 24 : norm;
+      if (sleep >= 24 && (norm <= sleep - 24 + 1.5 || norm < wake - 1.5)) return norm + 24;
+      return norm;
     };
 
     const baseSlots = getSlotTemplate(mealCount).map((s) => ({ ...s }));
@@ -201,7 +209,7 @@ window.DietEngine = (function () {
       // Se o horário informado cair antes do acordar ou depois de dormir, ancora na borda da janela acordada para o pré-treino não sair do dia
       if (trainRel < wake) {
         trainRel = roundQuarter(wake + 0.5);
-      } else if (trainRel > sleep) {
+      } else if (trainRel >= sleep) {
         trainRel = roundQuarter(sleep - 0.5);
       }
       const preTrainRel =
@@ -229,10 +237,12 @@ window.DietEngine = (function () {
         Math.abs(toRel(hoursByKey.jantar) - trainRel) < 0.85 ||
         Math.abs(toRel(hoursByKey.jantar) - preTrainRel) < 1.0
       ) {
-        hoursByKey.jantar = ((roundQuarter(Math.max(trainRel + 1.0, preTrainRel + 1.25)) % 24) + 24) % 24;
+        // Se o treino termina perto do sono, o jantar precisa vir antes do pré-treino.
+        const afterTraining = roundQuarter(Math.max(trainRel + 1, preTrainRel + 1.25));
+        hoursByKey.jantar = afterTraining <= latestCeia - 1 ? afterTraining : preTrainRel - 1.25;
       }
       if (toRel(hoursByKey.ceia) <= Math.max(toRel(hoursByKey.jantar) + 0.75, trainRel + 1.0)) {
-        hoursByKey.ceia = ((roundQuarter(Math.max(toRel(hoursByKey.jantar) + 1.25, trainRel + 1.25)) % 24) + 24) % 24;
+        hoursByKey.ceia = Math.min(latestCeia, roundQuarter(Math.max(toRel(hoursByKey.jantar), trainRel) + 1.25));
       }
 
       hoursByKey.pre_treino = preTrainHour;
@@ -328,8 +338,8 @@ window.DietEngine = (function () {
     if (optionalSlots.length > 0 && mainSlots.length > 0) {
       const lastMain = mainSlots[mainSlots.length - 1];
       optionalSlots.forEach((opt) => {
-        if (!opt.hasCustom && opt.relHour < lastMain.relHour + 1.0) {
-          const nextRel = roundQuarter(lastMain.relHour + 1.25);
+        if (!opt.hasCustom && opt.relHour < lastMain.relHour + 1.0 && lastMain.relHour < latestCeia) {
+          const nextRel = Math.min(latestCeia, roundQuarter(lastMain.relHour + 1.25));
           const nextHour = ((nextRel % 24) + 24) % 24;
           opt.relHour = nextRel;
           opt.hour = nextHour;
@@ -457,17 +467,13 @@ window.DietEngine = (function () {
   }
 
   function matchesDislike(text, dislikes) {
-    if (!dislikes || dislikes.length === 0) return false;
-    const norm = normalizeText(text);
-    for (const item of dislikes) {
-      if (item.length >= 3 && norm.includes(item)) {
-        return true;
-      }
-    }
-    return false;
+    if (!dislikes.length) return false;
+    // Evita, por exemplo, que "pera" elimine instruções como "temperar".
+    const words = " " + normalizeText(text).replace(/[^a-z0-9]+/g, " ") + " ";
+    return dislikes.some(item => words.includes(" " + item + " ") || words.includes(" " + item + "s "));
   }
 
-  function adaptAndFilterRecipe(recipe, restrictions, dislikes, doencas, habilidade, renalStage = "nenhuma", maxBasicMins = 15) {
+  function adaptAndFilterRecipe(recipe, restrictions, dislikes, doencas, renalStage = "nenhuma") {
     const tags = recipe.tags || [];
     const prepMins = parsePrepMinutes(recipe.prepTime);
     const hasRenal = renalStage !== "nenhuma" || doencas.includes("renal_alerta");
@@ -479,10 +485,6 @@ window.DietEngine = (function () {
     const restrictPotassium =
       effectiveRenal === "drc_avancada" ||
       effectiveRenal === "drc_dialise";
-
-    if (habilidade === "basica" && prepMins > maxBasicMins) {
-      return null;
-    }
 
     if (restrictions.includes("sem_lactose") && (tags.includes("lactose") || tags.includes("whey"))) {
       return null;
@@ -1022,15 +1024,18 @@ window.DietEngine = (function () {
       rewriteText((txt) => txt.replace(/aveia(?! certificada)/gi, "aveia certificada sem glúten"));
     }
 
+    // Temperos e molhos podem ser mencionados apenas no modo de preparo.
+    if (dislikes.length && matchesDislike(adaptedSteps.join(" "), dislikes)) return null;
+
     return {
       ...recipe,
       name: adaptedName,
       steps: adaptedSteps,
       notes: adaptedNotes,
       prepMinutes: prepMins,
-      portableRoomTemp: ROOM_TEMP_PORTABLE_IDS.has(recipe.id),
+      portableRoomTemp: canPackSeparately(recipe.id, adaptedIngredients),
       noReheatNeeded: NO_REHEAT_MAIN_IDS.has(recipe.id),
-      badForWorkMarmita: tags.includes("peixe") || recipe.id === "alm-sopa-carne-batata",
+      badForWorkMarmita: tags.includes("peixe") || ["alm-sopa-carne-batata", "viva-sopa-laranja", "viva-caldo-preto"].includes(recipe.id),
       ingredients: adaptedIngredients
     };
   }
@@ -1092,7 +1097,7 @@ window.DietEngine = (function () {
     ) {
       if (profile.armazenamento_trabalho === "mochila_sem_geladeira") {
         list.push(
-          "Trabalho fora (Sem geladeira): de segunda a sexta, os lanches priorizam alimentos estáveis em temperatura ambiente (frutas inteiras, castanhas, aveia e Whey em pó na coqueteleira para pôr água na hora), evitando laticínios perecíveis na mochila."
+          "Aviso para quem trabalha sem geladeira. Mantenha os perecíveis refrigerados até o consumo. Se isso não for possível, providencie a refeição no local."
         );
       } else if (profile.armazenamento_trabalho === "so_geladeira") {
         list.push(
@@ -1497,11 +1502,16 @@ window.DietEngine = (function () {
 
     days.forEach((day) => {
       day.meals.forEach((meal) => {
-        if (meal.isOptional) return;
         const r = meal.recipe;
+        if (meal.atWork && plan.profile?.armazenamento_trabalho === "mochila_sem_geladeira") {
+          meal.routineBadge = canPackSeparately(r.id, r.ingredients)
+            ? "Leve os itens separados e monte na hora"
+            : "Refrigere os perecíveis ou faça a refeição no local";
+        }
         if (!uniqueRecipesMap.has(r.id)) {
           uniqueRecipesMap.set(r.id, {
             recipe: r,
+            isOptional: Boolean(meal.isOptional),
             count: 0,
             minKcal: r.macros.kcal,
             maxKcal: r.macros.kcal
@@ -1512,18 +1522,25 @@ window.DietEngine = (function () {
         if (r.macros.kcal < entry.minKcal) entry.minKcal = r.macros.kcal;
         if (r.macros.kcal > entry.maxKcal) entry.maxKcal = r.macros.kcal;
 
+        if (meal.isOptional) return;
+
         r.ingredients.forEach((ing) => {
-          const rawFactor = ing.rawFactor || 1;
+          // A porção de clara usa 30 g, mas a compra é de ovos inteiros de 50 g.
+          const rawFactor = /^Clara de ovo/i.test(ing.name) ? 50 / 30 : (ing.rawFactor || 1);
           const purchaseGrams = ing.grams * rawFactor;
           const targetMap = ing.isBatch ? batchItemsMap : freshItemsMap;
           const shopName = getShoppingName(ing.name);
-          const itemKey = `${ing.sector}::${normalizeText(shopName)}`;
+          const sector = ["Ovos de galinha", "Ricota fresca sem sal"].includes(shopName)
+            ? "Laticínios & Ovos" : shopName === "Maçã" ? "Hortifrúti" : ing.sector;
+          const itemKey = `${sector}::${normalizeText(shopName)}`;
 
           if (!targetMap.has(itemKey)) {
             targetMap.set(itemKey, {
               id: normalizeText(itemKey).replace(/[^a-z0-9]+/g, "-"),
-              name: shopName,
-              sector: ing.sector,
+              // Mantém a chave das marcações antigas e exibe o nome referente ao peso de compra.
+              name: shopName.replace(/^Grão-de-bico cozido refogado$/, "Grão-de-bico seco")
+                .replace(/^Lentilha cozida$/, "Lentilha seca"),
+              sector,
               totalGrams: 0,
               hasRawAdjustment: rawFactor !== 1
             });
@@ -1573,7 +1590,7 @@ window.DietEngine = (function () {
     const uniqueRecipes = Array.from(uniqueRecipesMap.values());
     plan.weeklyAvg = weeklyAvg;
     plan.uniqueRecipes = uniqueRecipes;
-    plan.freezerBatches = uniqueRecipes.filter((entry) => entry.recipe.freezable);
+    plan.freezerBatches = uniqueRecipes.filter((entry) => !entry.isOptional && entry.recipe.freezable);
     plan.shopping = {
       lote: groupBySector(batchItemsMap),
       frescos: groupBySector(freshItemsMap)
@@ -1581,18 +1598,137 @@ window.DietEngine = (function () {
     return plan;
   }
 
+  function getWorkdayPoolForSlot(basePool, scheduledSlot, armazenamentoTrabalho) {
+    if (scheduledSlot.atWork && armazenamentoTrabalho === "mochila_sem_geladeira") {
+      const portable = basePool.filter(r => canPackSeparately(r.id, r.ingredients));
+      if (portable.length) return { pool: portable };
+    }
+
+    if (scheduledSlot.rushedMorning) {
+      const fastBreakfast = basePool.filter((r) => r.prepMinutes <= 8);
+      return {
+        pool: fastBreakfast.length > 0 ? fastBreakfast : basePool,
+        routineBadge: fastBreakfast.length ? "Rápido (até 8 min)" : ""
+      };
+    }
+
+    if (!scheduledSlot.atWork) {
+      return {
+        pool: basePool,
+        routineBadge:
+          scheduledSlot.category === "pre_treino"
+            ? "Energia rápida (45–60 min antes do treino)"
+            : ""
+      };
+    }
+
+    if (scheduledSlot.category === "principal") {
+      if (armazenamentoTrabalho === "so_geladeira") {
+        const noReheat = basePool.filter((r) => r.noReheatNeeded);
+        const others = basePool.filter((r) => !r.noReheatNeeded && !r.badForWorkMarmita);
+        const combined = [...noReheat, ...others];
+        return {
+          pool: combined.length > 0 ? combined : basePool,
+          routineBadge: "No trabalho: sem micro-ondas"
+        };
+      }
+      const marmitaGood = basePool.filter((r) => !r.badForWorkMarmita);
+      return {
+        pool: marmitaGood.length > 0 ? marmitaGood : basePool,
+        routineBadge: "No trabalho: marmita prática"
+      };
+    }
+
+    if (
+      scheduledSlot.category === "lanche" ||
+      scheduledSlot.category === "cafe" ||
+      scheduledSlot.category === "pre_treino"
+    ) {
+      return {
+        pool: basePool,
+        routineBadge:
+          scheduledSlot.category === "pre_treino"
+            ? "No trabalho: pré-treino prático"
+            : "No trabalho: lanche prático"
+      };
+    }
+
+    return { pool: basePool, routineBadge: "" };
+  }
+
+  // Geração e troca precisam usar as mesmas opções e os mesmos filtros de horário.
+  function setMealOptions(plan, dayIndex, meal) {
+    const { profile = {}, targets, poolsByCategory = {} } = plan;
+    const storage = profile.armazenamento_trabalho || "geladeira_micro";
+    const { pool, routineBadge } = getWorkdayPoolForSlot(poolsByCategory[meal.category] || [], meal, storage);
+    if (!pool.length) return;
+
+    const activeId = meal.recipe?.id;
+    const today = new Set();
+    const offeredToday = new Set();
+    const offeredWeek = new Set();
+    const counts = new Map();
+    plan.days.forEach((day, index) => {
+      for (const other of day.meals) {
+        if (other === meal || other.category !== meal.category) continue;
+        const id = other.recipe.id;
+        if (index === dayIndex) today.add(id);
+        if (profile.variacao === "pratica") continue;
+        counts.set(id, (counts.get(id) || 0) + 1);
+        other.options?.forEach(r => {
+          if (index === dayIndex) offeredToday.add(r.id);
+          offeredWeek.add(r.id);
+        });
+      }
+    });
+
+    // A ordem circular desempata receitas com o mesmo uso sem alterar o banco salvo.
+    function ranked(list, cursor) {
+      if (!list.length) return [];
+      const active = list.findIndex(r => r.id === activeId);
+      const start = active >= 0 ? active + 1 : cursor % list.length;
+      return list.slice(start).concat(list.slice(0, start)).sort((a, b) =>
+        (a.id === activeId) - (b.id === activeId) ||
+        today.has(a.id) - today.has(b.id) ||
+        (counts.get(a.id) || 0) - (counts.get(b.id) || 0) ||
+        offeredToday.has(a.id) - offeredToday.has(b.id) ||
+        offeredWeek.has(a.id) - offeredWeek.has(b.id)
+      );
+    }
+
+    const cursor = meal.poolIndex || 0;
+    const preferPoolOrder = (meal.category === "ceia" && dayIndex % 2 === 0) ||
+      meal.rushedMorning || (meal.atWork && meal.category === "principal" && storage !== "geladeira_micro");
+    let candidates;
+    if (preferPoolOrder) {
+      candidates = ranked(pool, cursor);
+    } else {
+      const wheyCursor = !activeId && meal.category === "principal"
+        ? dayIndex + (meal.slotKey === "jantar" ? 1 : 0) : cursor;
+      const solids = ranked(pool.filter(r => !r.tags?.includes("whey")), cursor);
+      const whey = ranked(pool.filter(r => r.tags?.includes("whey")), wheyCursor);
+      candidates = [...solids.slice(0, 2), ...whey.slice(0, 1), ...solids.slice(2), ...whey.slice(1)];
+    }
+
+    const next = candidates.find(r => r.id !== activeId && !today.has(r.id)) ||
+      candidates.find(r => r.id !== activeId) || candidates[0];
+    const share = meal.share || (meal.isOptional ? 0.12 : 0.20);
+    const kcal = meal.isOptional ? Math.min(220, Math.max(160, targets.kcal * share)) : targets.kcal * share;
+    const protein = Math.round(targets.protein * (meal.isOptional ? 0.12 : share));
+    const lowProtein = ["drc_leve", "drc_conservador", "drc_avancada"].includes(getRenalStage(profile));
+    meal.routineBadge = routineBadge;
+    meal.options = [next, ...candidates.filter(r => r !== next)].slice(0, 3)
+      .map(r => scaleRecipeForSlot(r, kcal, protein, lowProtein));
+    meal.activeOptionIndex = 0;
+    meal.recipe = meal.options[0];
+  }
+
   function generatePlan(profile) {
     const targets = calculateTargets(profile);
     const restrictions = profile.restricoes || [];
     const doencas = profile.doencas || [];
     const renalStage = getRenalStage(profile);
-    const isLowProtRenal =
-      renalStage === "drc_leve" ||
-      renalStage === "drc_conservador" ||
-      renalStage === "drc_avancada";
     const habilidade = profile.habilidade || "intermediaria";
-    const rotinaTrabalho = profile.rotina_trabalho || "casa";
-    const armazenamentoTrabalho = profile.armazenamento_trabalho || "geladeira_micro";
 
     const selectedDislikes = (profile.aversoesSelecionadas || []).flatMap((item) =>
       String(item)
@@ -1604,7 +1740,8 @@ window.DietEngine = (function () {
       .split(",")
       .map(normalizeText)
       .filter(Boolean);
-    const dislikes = Array.from(new Set([...selectedDislikes, ...typedDislikes]));
+    const dislikes = [...new Set([...selectedDislikes, ...typedDislikes]
+      .map(item => item.replace(/[^a-z0-9]+/g, " ").trim()).filter(item => item.length >= 3))];
 
     // As novas receitas ainda não passaram por revisão para perfis clínicos.
     const clinico = doencas.length > 0 || renalStage !== "nenhuma";
@@ -1614,13 +1751,13 @@ window.DietEngine = (function () {
       const isLowK = renalStage === "drc_avancada" || renalStage === "drc_dialise";
       return {
         id: `safe-fallback-${cat}`,
-        name: "Prato neutro seguro (arroz, legumes cozidos e fruta leve)",
+        name: "Sugestão básica de arroz com azeite e maçã",
         category: cat,
         tags: ["vegetariano"],
         freezable: false,
         prepTime: "15 min",
         prepMinutes: 15,
-        portableRoomTemp: true,
+        portableRoomTemp: false,
         noReheatNeeded: true,
         badForWorkMarmita: false,
         thawNote: "Preparo simples na hora.",
@@ -1632,45 +1769,36 @@ window.DietEngine = (function () {
         steps: [
           "Sirva o arroz cozido temperado com ervas e azeite acompanhado da fruta higienizada."
         ],
-        notes: "Opção neutra gerada automaticamente para nunca violar suas alergias ou restrições clínicas."
+        notes: "Confira os ingredientes com um nutricionista antes de usar esta sugestão."
       };
     };
 
     const filterByCat = (cat) => {
-      const adapted = bank
-        .filter((r) => r.category === cat)
-        .map((r) => adaptAndFilterRecipe(r, restrictions, dislikes, doencas, habilidade, renalStage, 15))
+      const group = bank.filter(r => r.category === cat);
+      const matching = avoid => group
+        .map(r => adaptAndFilterRecipe(r, restrictions, avoid, doencas, renalStage))
         .filter(Boolean);
-
-      if (adapted.length >= 2) return adapted;
-
-      // Se habilidade básica (15 min) restringiu demais, relaxa apenas o tempo de preparo para 25 min mantendo TODAS as restrições e aversões
-      const relaxedTime = bank
-        .filter((r) => r.category === cat)
-        .map((r) => adaptAndFilterRecipe(r, restrictions, dislikes, doencas, habilidade, renalStage, 25))
-        .filter(Boolean);
-
-      if (relaxedTime.length >= 2) return relaxedTime;
-
-      // Relaxa aversões/habilidade, mas NUNCA relaxa alergias, vegetarianismo ou doenças clínicas
-      const clinicalSafe = bank
-        .filter((r) => r.category === cat)
-        .map((r) => adaptAndFilterRecipe(r, restrictions, [], doencas, "avancada", renalStage, 90))
-        .filter(Boolean);
-
-      if (clinicalSafe.length > 0) {
-        if (adapted.length === 0 && dislikes.length > 0) {
+      let options = matching(dislikes);
+      if (!options.length && dislikes.length) {
+        options = matching([]);
+        if (options.length) {
           clinicalWarnings.push(
-            `Aviso de combinação restrita (${cat}): mantivemos todas as suas restrições médicas e alergias 100% intactas, mas flexibilizamos algumas preferências/aversões para não faltar opção segura.`
+            `Aviso de combinação restrita (${cat}). Não havia opção com todas as preferências. Confira os ingredientes antes de preparar.`
           );
         }
-        return clinicalSafe;
       }
-
-      clinicalWarnings.push(
-        `Aviso importante (${cat}): a combinação de múltiplas restrições simultâneas esgotou o banco padrão desta refeição. Inserimos uma base neutra segura sem violar suas alergias ou diretrizes clínicas — recomendamos acompanhamento individualizado com nutricionista.`
-      );
-      return [buildNeutralSafeFallback(cat)];
+      if (!options.length) {
+        clinicalWarnings.push(
+          `Aviso importante (${cat}). Não encontramos uma opção para essa combinação de restrições. Confira a sugestão básica com um nutricionista.`
+        );
+        return [buildNeutralSafeFallback(cat)];
+      }
+      if (habilidade !== "basica") return options;
+      const quick = options.filter(r => r.prepMinutes <= 15);
+      if (quick.length) return quick;
+      const extended = options.filter(r => r.prepMinutes <= 25);
+      clinicalWarnings.push(`Aviso (${cat}). As opções disponíveis exigem mais de 15 minutos de preparo.`);
+      return extended.length ? extended : options;
     };
 
     const isPratica = profile.variacao === "pratica";
@@ -1705,184 +1833,22 @@ window.DietEngine = (function () {
       ceia: poolCeia
     };
 
-    function scaleForTarget(recipe, targetSlotKcal, targetSlotProtein) {
-      return scaleRecipeForSlot(recipe, targetSlotKcal, targetSlotProtein, isLowProtRenal);
-    }
-
-    function getWorkdayPoolForSlot(basePool, scheduledSlot) {
-      if (scheduledSlot.rushedMorning) {
-        const fastBreakfast = basePool.filter((r) => r.prepMinutes <= 8);
-        return {
-          pool: fastBreakfast.length > 0 ? fastBreakfast : basePool,
-          routineBadge: "Rápido antes do turno (até 8 min)"
-        };
-      }
-
-      if (!scheduledSlot.atWork) {
-        return {
-          pool: basePool,
-          routineBadge:
-            scheduledSlot.category === "pre_treino"
-              ? "Energia rápida (45–60 min antes do treino)"
-              : ""
-        };
-      }
-
-      if (scheduledSlot.category === "principal") {
-        if (armazenamentoTrabalho === "mochila_sem_geladeira") {
-          const roomTemp = basePool.filter((r) => r.portableRoomTemp || !r.badForWorkMarmita);
-          const sorted = [
-            ...roomTemp.filter((r) => r.portableRoomTemp),
-            ...roomTemp.filter((r) => !r.portableRoomTemp)
-          ];
-          return {
-            pool: sorted.length > 0 ? sorted : basePool,
-            routineBadge: "No trabalho: sem geladeira"
-          };
-        }
-        if (armazenamentoTrabalho === "so_geladeira") {
-          const noReheat = basePool.filter((r) => r.noReheatNeeded);
-          const others = basePool.filter((r) => !r.noReheatNeeded && !r.badForWorkMarmita);
-          const combined = [...noReheat, ...others];
-          return {
-            pool: combined.length > 0 ? combined : basePool,
-            routineBadge: "No trabalho: sem micro-ondas"
-          };
-        }
-        const marmitaGood = basePool.filter((r) => !r.badForWorkMarmita);
-        return {
-          pool: marmitaGood.length > 0 ? marmitaGood : basePool,
-          routineBadge: "No trabalho: marmita prática"
-        };
-      }
-
-      if (
-        scheduledSlot.category === "lanche" ||
-        scheduledSlot.category === "cafe" ||
-        scheduledSlot.category === "pre_treino"
-      ) {
-        if (armazenamentoTrabalho === "mochila_sem_geladeira") {
-          const portable = basePool.filter((r) => r.portableRoomTemp);
-          return {
-            pool: portable.length > 0 ? portable : basePool,
-            routineBadge:
-              scheduledSlot.category === "pre_treino"
-                ? "Pré-treino portátil (sem geladeira)"
-                : "No trabalho: leva na mochila"
-          };
-        }
-        return {
-          pool: basePool,
-          routineBadge:
-            scheduledSlot.category === "pre_treino"
-              ? "No trabalho: pré-treino prático"
-              : "No trabalho: lanche prático"
-        };
-      }
-
-      return { pool: basePool, routineBadge: "" };
-    }
-
-    function buildSlotOptions(pool, solidCursor, wheyCursor, targetSlotKcal, targetSlotProtein, preferFirstFromPool) {
-      const solidList = pool.filter((r) => !(r.tags || []).includes("whey"));
-      const wheyList = pool.filter((r) => (r.tags || []).includes("whey"));
-      const chosen = [];
-
-      const addUnique = (candidate) => {
-        if (candidate && !chosen.some((c) => c.id === candidate.id)) {
-          chosen.push(scaleForTarget(candidate, targetSlotKcal, targetSlotProtein));
-        }
-      };
-
-      if (preferFirstFromPool) {
-        for (let k = 0; k < pool.length && chosen.length < Math.min(3, pool.length); k++) {
-          addUnique(pool[(solidCursor + k) % pool.length]);
-        }
-      } else {
-        if (solidList.length > 0) addUnique(solidList[solidCursor % solidList.length]);
-        if (solidList.length > 1) addUnique(solidList[(solidCursor + 1) % solidList.length]);
-        if (wheyList.length > 0) addUnique(wheyList[wheyCursor % wheyList.length]);
-      }
-
-      for (let k = 0; k < pool.length && chosen.length < Math.min(3, pool.length); k++) {
-        addUnique(pool[(solidCursor + k) % pool.length]);
-      }
-
-      return chosen;
-    }
-
-    let cafeCursor = 0;
-    let lancheCursor = 0;
-    let preTreinoCursor = 0;
-    let ceiaCursor = 0;
-
-    const days = DAYS_OF_WEEK.map((dayName, dayIndex) => {
-      const isWorkday = dayIndex < 5;
-      const daySlots = computeDailySchedule(profile, isWorkday);
-      const solidPrincipals = poolPrincipal.filter((r) => !(r.tags || []).includes("whey"));
-      const mainCount = Math.max(1, solidPrincipals.length);
-      const almocoIdx = (dayIndex * 2) % mainCount;
-      let jantarIdx = (dayIndex * 2 + 1) % mainCount;
-      if (jantarIdx === almocoIdx && mainCount > 1) {
-        jantarIdx = (almocoIdx + 1) % mainCount;
-      }
-
-      const meals = daySlots.map((slot) => {
-        const basePool = poolsByCategory[slot.category] || [];
-        const { pool, routineBadge } = getWorkdayPoolForSlot(basePool, slot);
-
-        let pickIndex = 0;
-        let wheyIdx = dayIndex;
-
-        if (slot.key === "almoco") {
-          pickIndex = almocoIdx;
-          wheyIdx = dayIndex;
-        } else if (slot.key === "jantar") {
-          pickIndex = jantarIdx;
-          wheyIdx = dayIndex + 1;
-        } else if (slot.category === "cafe") {
-          pickIndex = cafeCursor;
-          wheyIdx = cafeCursor;
-          cafeCursor += 1;
-        } else if (slot.category === "pre_treino") {
-          pickIndex = preTreinoCursor;
-          wheyIdx = preTreinoCursor;
-          preTreinoCursor += 1;
-        } else if (slot.category === "ceia") {
-          pickIndex = ceiaCursor;
-          wheyIdx = ceiaCursor;
-          ceiaCursor += 1;
-        } else {
-          pickIndex = lancheCursor;
-          wheyIdx = lancheCursor;
-          lancheCursor += 1;
-        }
-
-        const slotTargetKcal = slot.isOptional
-          ? Math.min(220, Math.max(160, targets.kcal * slot.share))
-          : targets.kcal * slot.share;
-
-        const slotTargetProtein = slot.isOptional
-          ? Math.round(targets.protein * 0.12)
-          : Math.round(targets.protein * slot.share);
-
-        const preferPoolOrder =
-          (slot.category === "ceia" && dayIndex % 2 === 0) ||
-          slot.rushedMorning ||
-          (slot.atWork &&
-            slot.category === "principal" &&
-            armazenamentoTrabalho !== "geladeira_micro");
-
-        const options = buildSlotOptions(
-          pool,
-          pickIndex,
-          wheyIdx,
-          slotTargetKcal,
-          slotTargetProtein,
-          preferPoolOrder
-        );
-
-        return {
+    const plan = {
+      profile: {
+        ...profile,
+        objetivoLabel: GOAL_LABELS[profile.objetivo] || profile.objetivo
+      },
+      targets,
+      appliedGuidelines: buildAppliedGuidelines(profile, targets, clinicalWarnings),
+      poolsByCategory,
+      days: []
+    };
+    const cursor = { cafe: 0, principal: 0, lanche: 0, pre_treino: 0, ceia: 0 };
+    DAYS_OF_WEEK.forEach((dayName, dayIndex) => {
+      const day = { dayName, meals: [] };
+      plan.days.push(day);
+      for (const slot of computeDailySchedule(profile, dayIndex < 5)) {
+        const meal = {
           slotKey: slot.key,
           slotLabel: `${slot.timeStr} | ${slot.label} (${slot.locationLabel})`,
           timeStr: slot.timeStr,
@@ -1892,32 +1858,12 @@ window.DietEngine = (function () {
           category: slot.category,
           share: slot.share,
           isOptional: Boolean(slot.isOptional),
-          routineBadge,
-          poolIndex: pickIndex,
-          activeOptionIndex: 0,
-          options,
-          recipe: options[0]
+          poolIndex: cursor[slot.category]++
         };
-      });
-
-      return {
-        dayName,
-        meals,
-        totals: { kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 },
-        optionalCeiaKcal: 0
-      };
+        setMealOptions(plan, dayIndex, meal);
+        day.meals.push(meal);
+      }
     });
-
-    const plan = {
-      profile: {
-        ...profile,
-        objetivoLabel: GOAL_LABELS[profile.objetivo] || profile.objetivo
-      },
-      targets,
-      appliedGuidelines: buildAppliedGuidelines(profile, targets, clinicalWarnings),
-      poolsByCategory,
-      days
-    };
 
     return recomputePlanAggregates(plan);
   }
@@ -1939,77 +1885,14 @@ window.DietEngine = (function () {
     if (!day || !day.meals[mealIndex]) return plan;
 
     const meal = day.meals[mealIndex];
-    const basePool = plan.poolsByCategory[meal.category] || [];
-    if (basePool.length <= 1) return plan;
-
-    const arm = (plan.profile && plan.profile.armazenamento_trabalho) || "geladeira_micro";
-    let pool = basePool;
-    if (meal.rushedMorning) {
-      const fastBreakfast = basePool.filter((r) => r.prepMinutes <= 8);
-      if (fastBreakfast.length > 0) pool = fastBreakfast;
-    } else if (meal.atWork) {
-      if (meal.category === "principal") {
-        if (arm === "mochila_sem_geladeira") {
-          const filtered = basePool.filter((r) => r.portableRoomTemp || !r.badForWorkMarmita);
-          if (filtered.length > 0) pool = filtered;
-        } else if (arm === "so_geladeira") {
-          const filtered = basePool.filter((r) => r.noReheatNeeded || !r.badForWorkMarmita);
-          if (filtered.length > 0) pool = filtered;
-        } else {
-          const filtered = basePool.filter((r) => !r.badForWorkMarmita);
-          if (filtered.length > 0) pool = filtered;
-        }
-      } else if (
-        (meal.category === "lanche" || meal.category === "cafe" || meal.category === "pre_treino") &&
-        arm === "mochila_sem_geladeira"
-      ) {
-        const portable = basePool.filter((r) => r.portableRoomTemp);
-        if (portable.length > 0) pool = portable;
-      }
-    }
-    if (pool.length <= 1) return plan;
-
-    const renalStage = getRenalStage(plan.profile);
-    const isLowProtRenal =
-      renalStage === "drc_leve" ||
-      renalStage === "drc_conservador" ||
-      renalStage === "drc_avancada";
-    const nextPoolIndex = (meal.poolIndex || 0) + 1;
-    const slotTargetKcal = meal.isOptional
-      ? Math.min(220, Math.max(160, plan.targets.kcal * (meal.share || 0.12)))
-      : plan.targets.kcal * (meal.share || 0.20);
-    const slotTargetProtein = meal.isOptional
-      ? Math.round(plan.targets.protein * 0.12)
-      : Math.round(plan.targets.protein * (meal.share || 0.20));
-
-    const solidList = pool.filter((r) => !(r.tags || []).includes("whey"));
-    const wheyList = pool.filter((r) => (r.tags || []).includes("whey"));
-    const options = [];
-
-    const addScaled = (candidate) => {
-      if (candidate && !options.some((o) => o.id === candidate.id)) {
-        options.push(scaleRecipeForSlot(candidate, slotTargetKcal, slotTargetProtein, isLowProtRenal));
-      }
-    };
-
-    if (solidList.length > 0) addScaled(solidList[nextPoolIndex % solidList.length]);
-    if (solidList.length > 1) addScaled(solidList[(nextPoolIndex + 1) % solidList.length]);
-    if (wheyList.length > 0) addScaled(wheyList[nextPoolIndex % wheyList.length]);
-
-    for (let k = 0; k < pool.length && options.length < Math.min(3, pool.length); k++) {
-      addScaled(pool[(nextPoolIndex + k) % pool.length]);
-    }
-
-    meal.poolIndex = nextPoolIndex;
-    meal.activeOptionIndex = 0;
-    meal.options = options;
-    meal.recipe = options[0];
-
+    meal.poolIndex = (meal.poolIndex || 0) + 1;
+    setMealOptions(plan, dayIndex, meal);
     return recomputePlanAggregates(plan);
   }
 
   return {
     generatePlan,
+    recomputePlanAggregates,
     selectMealOption,
     swapMealInPlan,
     computeDailySchedule,
