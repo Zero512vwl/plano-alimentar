@@ -156,7 +156,9 @@
     $('sync-message').textContent=cloud.message;
     document.querySelector('.status-box').dataset.warn=String(!['ok','busy','waiting'].includes(cloud.state));
     $('last-sync').textContent=cloud.last?'Última sincronização em '+new Date(cloud.last).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}):'';
-    $('sync-now').disabled=cloud.state==='busy' || !navigator.onLine;
+    const syncButton=$('sync-now');
+    syncButton.disabled=cloud.state==='busy' || !navigator.onLine;
+    syncButton.lastChild.textContent=cloud.state==='expired'?'Entrar novamente':'Sincronizar agora';
     $('copy').hidden=!cloud.hasGuest || cloud.state!=='ok';
     conflict=cloud.queue().conflicts[0];
     $('conflict').hidden=!conflict;
@@ -175,7 +177,21 @@
     document.querySelector('.account-panel').setAttribute('aria-labelledby','account-title');
     $('avatar').textContent=cloud.user.email.charAt(0).toUpperCase();
     $('address').textContent=cloud.user.email;
-    $('sync-now').onclick=()=>{feedback();cloud.sync();};
+    $('sync-now').onclick=()=>{
+      if (cloud.state==='expired') {
+        $('member').hidden=true;
+        $('sign-in').hidden=false;
+        document.querySelector('.account-panel').setAttribute('aria-labelledby','title');
+        display('login');
+        email.value=cloud.user.email;
+        email.readOnly=true;
+        $('switch').parentElement.hidden=true;
+        feedback('Entre na mesma conta para sincronizar os registros pendentes.');
+        return;
+      }
+      feedback();
+      cloud.sync();
+    };
     $('keep-local').onclick=()=>cloud.resolve(conflict,'local');
     $('keep-remote').onclick=()=>cloud.resolve(conflict,'remote');
     $('copy-guest').onclick=copyGuest;

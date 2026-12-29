@@ -106,6 +106,14 @@
       }
       if (item!==undefined) combined.set(key,item);
     }
+    if (doc==='prefs' && combined.get('wake')===combined.get('bed')) {
+      if (!prefer) conflict=true;
+      else {
+        const chosen=prefer==='remote' ? theirs : mine;
+        combined.set('wake',chosen.wake);
+        combined.set('bed',chosen.bed);
+      }
+    }
     return {value:isDay(doc) ? Array.from(combined.values()) : Object.fromEntries(combined), conflict};
   }
   function reconcile(doc, local, remote, prefer) {
@@ -176,8 +184,8 @@
     }
     return {changes,conflicts};
   }
-  async function exchange() {
-    if (!current()) return;
+  async function exchange(retry=true) {
+    if (leaving || !current()) return;
     const {data,error} = await (await window.VivaSync.auth()).getSession();
     if (error || !data.session || data.session.user.id!==user.id) return notify('expired');
     const changes = queue().changes.slice(0,100);
@@ -189,9 +197,9 @@
       body, keepalive:changes.length>0 && body.length<16000
     });
     if (response.status===401) {
+      if (!retry || leaving || !current()) return notify('expired');
       const {error}=await (await window.VivaSync.auth()).refreshSession();
-      if (!error) schedule(0);
-      return notify(error?'expired':'waiting');
+      return error ? notify('expired') : exchange(false);
     }
     if (!response.ok) throw Error('Sincronização indisponível');
     const rows = await response.json();
@@ -223,9 +231,10 @@
   function sync() {
     if (leaving || !user || !current()) return;
     if (!navigator.onLine) return notify('offline');
+    clearTimeout(timer);
     if (pending) return pending;
     notify('busy');
-    pending=(navigator.locks ? navigator.locks.request(scope,exchange) : exchange())
+    pending=(navigator.locks ? navigator.locks.request(scope,()=>exchange()) : exchange())
       .catch(error=>notify(error.name==='QuotaExceededError' ? 'full' : navigator.onLine ? 'error' : 'offline'))
       .finally(()=>{pending=null;});
     return pending;
@@ -301,6 +310,6 @@
   document.addEventListener('DOMContentLoaded',()=>{
     notify(state);
     schedule(0);
-    setInterval(()=>{ if (!document.hidden && !pending) schedule(0); },30000);
+    setInterval(()=>{ if (!document.hidden && !pending && state!=='expired') schedule(0); },30000);
   });
 })();

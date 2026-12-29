@@ -12,7 +12,7 @@ function entries() {
   const data = readLocal(key());
   return Array.isArray(data) ? data : [];
 }
-let plan, editing;
+let plan, editing, openedPrefs;
 function save(name,value) {
   try { writeLocal(name,value); }
   catch { alert('Não foi possível salvar. Confira o espaço disponível.'); return false; }
@@ -321,7 +321,9 @@ function openForm(id,previous) {
   if (form.elements.at) form.elements.at.value = now();
   const profile = plan?.profile || readLocal(planKeys.profile);
   const clock = num => pad(Math.floor(num))+':'+pad(Math.round((num%1)*60));
-  const prefs = {wake:clock(profile?.hora_acorda ?? 7),bed:clock(profile?.hora_dorme ?? 22.5),...readLocal('viva.prefs')};
+  const savedPrefs = readLocal('viva.prefs');
+  if (id==='prefs') openedPrefs = JSON.stringify(savedPrefs);
+  const prefs = {wake:clock(profile?.hora_acorda ?? 7),bed:clock(profile?.hora_dorme ?? 22.5),...savedPrefs};
   if (id==='sleep') {
     const list = entries();
     const index = list.findIndex(e=>e.type==='sleep');
@@ -370,6 +372,11 @@ el('prefs').onsubmit = async event => {
   submit.disabled = true;
   try {
     await reminders(prefs);
+    const latest = readLocal('viva.prefs');
+    if (JSON.stringify(latest)!==openedPrefs && !confirm('Sua rotina mudou em outra aba ou aparelho. Substituir pelos horários e pela meta deste formulário?')) {
+      await reminders(latest || {},false);
+      return;
+    }
     if (save('viva.prefs',prefs)) {
       window.dispatchEvent(new Event('routinechange'));
       panel.close();

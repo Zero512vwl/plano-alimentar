@@ -1,6 +1,6 @@
 const SCOPE = self.registration.scope;
 const PREFIX = 'viva:' + SCOPE + ':';
-const CACHE = PREFIX + '5';
+const CACHE = PREFIX + '6';
 const ASSETS = [
   'conta.html', 'conta.css', 'conta.js', 'auth.js', 'cloud.js', 'sync.js',
   'index.html', 'plano.html', 'hoje.css', 'styles.css', 'viva.css',
