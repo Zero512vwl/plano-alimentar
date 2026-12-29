@@ -1,6 +1,11 @@
 const SCOPE = self.registration.scope;
 const PREFIX = 'viva:' + SCOPE + ':';
-const CACHE = PREFIX + '6';
+const CACHE = PREFIX + '7';
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil(self.clients.matchAll({type:'window'}).then(tabs =>
+    tabs.find(tab=>tab.url.startsWith(SCOPE))?.focus() || self.clients.openWindow(SCOPE+'index.html')));
+});
 const ASSETS = [
   'conta.html', 'conta.css', 'conta.js', 'auth.js', 'cloud.js', 'sync.js',
   'index.html', 'plano.html', 'hoje.css', 'styles.css', 'viva.css',

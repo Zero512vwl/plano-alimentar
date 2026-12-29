@@ -69,8 +69,8 @@
     const doc = docKey(key);
     if (doc==='started') return put(scope+'started',value);
     if (doc==='prefs') {
-      const {wake,bed,goal,drink,eat,rest} = value;
-      put(scope+'alerts',{drink,eat,rest});
+      const {wake,bed,goal,...alerts} = value;
+      put(scope+'alerts',alerts);
       value = {wake,bed,goal};
     }
     if (isDay(doc)) value = value.map(r => ({...r,id:r.type==='sleep' ? 'sleep' : r.id || crypto.randomUUID()}));

@@ -252,6 +252,8 @@ function render() {
   el('greeting').textContent = isToday ? greet+(name ? ', '+name : '')+'!' : 'Meu diário';
   el('routine').textContent = prefs?.wake && prefs?.bed ? 'Acordar às '+prefs.wake+'\nDormir às '+prefs.bed :
     isToday ? 'Como está o seu dia?' : 'Registros deste dia';
+  const total = dailyAlerts(prefs).length;
+  el('alerts-count').textContent = total ? total+(total===1?' lembrete diário':' lembretes diários') : 'Configurar lembretes';
   renderWeek();
   el('hours').textContent = sleep ? formatSleep(sleep.duration) : '—';
   const addSleep = document.querySelector('.sleep .add');
@@ -311,6 +313,65 @@ for (const btn of waterForm.querySelectorAll('.row button')) btn.onclick=()=>{
   waterForm.elements.ml.value = parseInt(btn.textContent);
   waterForm.oninput();
 };
+const alertNames = {drink:'Água',eat:'Refeição',custom:'Lembrete'};
+function addTime(type,time='',label='') {
+  const list=el(type+'-times');
+  const row=document.createElement('div');
+  row.className='row';
+  const custom=type==='custom';
+  row.innerHTML=(custom ? '<input type="text" required maxlength="50" placeholder="Ex. Caminhar" aria-label="Nome do lembrete">' : '')+
+    '<input type="time"><button type="button">'+vivaIcon('trash')+'</button>';
+  const input=row.querySelector('[type=time]');
+  input.value=time;
+  input.setAttribute('aria-label','Horário · '+alertNames[type]);
+  if (custom) row.firstChild.value=label;
+  else if (!list.children.length) input.name=type;
+  const remove=row.lastChild;
+  remove.setAttribute('aria-label','Remover horário · '+alertNames[type]);
+  remove.onclick=()=>{
+    row.remove();
+    if (!custom) {
+      if (!list.firstChild) addTime(type);
+      list.querySelector('input').name=type;
+    }
+    (list.querySelector('input') || el('add-'+type)).focus();
+  };
+  input.required=custom;
+  list.append(row);
+  return row.firstChild;
+}
+function setTimes(type,times) {
+  el(type+'-times').replaceChildren();
+  for (const time of new Set(times.length ? times : [''])) addTime(type,time);
+}
+for (const type of Object.keys(alertNames)) {
+  el('add-'+type).onclick=()=>addTime(type).focus();
+  if (type!=='custom') el('clear-'+type).onclick=()=>setTimes(type,[]);
+}
+el('interval').onclick=()=>{
+  const {wake,bed}=el('prefs').elements;
+  if (!wake.reportValidity() || !bed.reportValidity()) return;
+  const times=[];
+  for (let i=120;i<duration(wake.value,bed.value);i+=120) {
+    const m=(minutes(wake.value)+i)%1440;
+    times.push(pad(Math.floor(m/60))+':'+pad(m%60));
+  }
+  if (!times.length) return alert('Escolha um período acordado maior que duas horas.');
+  setTimes('drink',times);
+};
+function editAlerts(prefs) {
+  setTimes('drink',[prefs.drink || '']);
+  setTimes('eat',[prefs.eat || '']);
+  el('custom-times').replaceChildren();
+  for (const item of Array.isArray(prefs.extra) ? prefs.extra : []) {
+    if (Object.hasOwn(alertNames,item?.type)) addTime(item.type,item.time,item.label);
+  }
+  const meals=plan?.days?.[(new Date().getDay()+6)%7]?.meals || [];
+  const times=meals.filter(m=>!m.isOptional && m.timeStr).map(m=>m.timeStr);
+  el('meal-times').hidden=!times.length;
+  el('meal-times').onclick=()=>setTimes('eat',times);
+}
+
 function openForm(id,previous) {
   for (const f of document.forms) f.hidden = f.id !== id;
   const form = el(id);
@@ -324,6 +385,7 @@ function openForm(id,previous) {
   const savedPrefs = readLocal('viva.prefs');
   if (id==='prefs') openedPrefs = JSON.stringify(savedPrefs);
   const prefs = {wake:clock(profile?.hora_acorda ?? 7),bed:clock(profile?.hora_dorme ?? 22.5),...savedPrefs};
+  if (id==='prefs') editAlerts(prefs);
   if (id==='sleep') {
     const list = entries();
     const index = list.findIndex(e=>e.type==='sleep');
@@ -371,6 +433,21 @@ el('prefs').onsubmit = async event => {
   const submit = event.target.querySelector('.btn');
   submit.disabled = true;
   try {
+    prefs.extra=[];
+    for (const type of ['drink','eat']) {
+      const inputs=el(type+'-times').querySelectorAll('input');
+      const times=[...new Set(Array.from(inputs,input=>input.value).filter(Boolean))];
+      prefs[type]=times.shift() || '';
+      for (const time of times) prefs.extra.push({type,time});
+    }
+    for (const row of el('custom-times').children) {
+      const label=row.firstChild.value.trim();
+      if (!label) throw Error('Dê um nome ao lembrete.');
+      const time=row.querySelector('[type=time]').value;
+      if (!prefs.extra.some(a=>a.label===label && a.time===time))
+        prefs.extra.push({type:'custom',time,label});
+    }
+    if (!dailyAlerts(prefs).length) delete prefs.desktop;
     await reminders(prefs);
     const latest = readLocal('viva.prefs');
     if (JSON.stringify(latest)!==openedPrefs && !confirm('Sua rotina mudou em outra aba ou aparelho. Substituir pelos horários e pela meta deste formulário?')) {
@@ -417,8 +494,15 @@ el('daily').onclick = event => {
 };
 el('direct').onclick = enter;
 el('full').onclick = ()=>save('viva.started',true);
-el('close').onclick = ()=>panel.close();
+el('cancel-routine').onclick = el('close').onclick = ()=>panel.close();
+el('alerts-link').onclick=()=>{
+  openForm('prefs');
+  el('prefs').querySelector('h3').scrollIntoView?.({block:'start'});
+};
 el('web-reminders').hidden = !!window.Capacitor;
+const desktop=el('prefs').elements.desktop;
+desktop.disabled=!!window.Capacitor || !window.Notification?.requestPermission || !navigator.serviceWorker;
+desktop.parentElement.hidden=desktop.disabled;
 el('web-data').hidden = !!window.Capacitor && !window.VivaSync?.user;
 el('account-invite').hidden = !!window.VivaSync?.user;
 function refresh() {

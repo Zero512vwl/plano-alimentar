@@ -144,6 +144,18 @@ dialog .tick {display:flex;align-items:center;gap:9px}
 .tick input {width:18px;height:18px;margin:0}
 form>.btn {margin-top:22px;width:100%}
 #prefs a {display:block;text-align:center;font-size:.88rem;font-weight:700;margin-top:16px}
+#cancel-routine {display:block;margin:6px auto;color:var(--accent-text);font-weight:700;min-height:44px}
+#alerts-link,.alarms button,.alarms strong {display:inline-flex;align-items:center;gap:7px;color:var(--accent-text);font-weight:700;font-size:.85rem;min-height:40px}
+#alerts-link {margin-top:8px;padding:0 14px;border-radius:22px;background:var(--bg-accent-soft)}
+.alarms {background:var(--bg-subtle);border-radius:16px;margin-top:12px;padding:4px 12px}
+.alarms button {padding:0 5px;font-size:.8rem}
+.alarms button:hover,#alerts-link:hover {text-decoration:underline}
+.alarms .row {align-items:center;margin-bottom:6px;gap:6px}
+.alarms input {flex:1;min-width:0;margin:0;padding:9px;height:44px}
+.alarms input[type=text]+input {flex:0 1 112px}
+.alarms .row button {justify-content:center;width:40px;color:var(--danger-text)}
+.alarms .ic,#alerts-link .ic {width:18px;height:18px}
+#web-reminders p {color:var(--text-secondary)}
 #water .row button,#foods button {padding:12px;border-radius:11px;font-size:.9rem;background:var(--bg-subtle);font-weight:700;text-align:center;flex:1}
 #water .row button {background:color-mix(in srgb,var(--blue) 10%,var(--bg-surface));color:var(--blue)}
 #water .row button:hover,#water .row button[aria-pressed=true] {box-shadow:inset 0 0 0 2px var(--blue)}

@@ -107,6 +107,7 @@
       <h1 id="greeting">Meu dia</h1>
       <p id="routine"></p>
     </div>
+    <button type="button" id="alerts-link" data-icon="bell"><span id="alerts-count">Configurar lembretes</span> ›</button>
     <div class="calendar">
       <div class="row overview">
         <label class="date" data-icon="calendar">
@@ -214,11 +215,34 @@
     </div>
     <label>Meta de água em ml (opcional)<input type="number" min="1" inputmode="numeric" name="goal" placeholder="Ex. 2000"></label>
     <h3 data-icon="bell">Lembretes neste aparelho</h3>
-    <p id="web-reminders" hidden>Na web, os avisos aparecem enquanto o Viva está aberto.</p>
-    <p>Escolha um horário para ativar. Limpe o horário para desligar.</p>
-    <div class="row"><label>Água<input type="time" name="drink"></label><label>Refeição<input type="time" name="eat"></label></div>
+    <p>Os avisos se repetem todos os dias. Deixe em branco para desligar.</p>
+    <section class="alarms">
+      <strong data-icon="water">Água</strong>
+      <div id="drink-times"></div>
+      <button type="button" id="add-drink">+ Horário</button>
+      <button type="button" id="interval">A cada 2 h</button>
+      <button type="button" id="clear-drink">Limpar</button>
+    </section>
+    <section class="alarms">
+      <strong data-icon="meal">Refeições</strong>
+      <div id="eat-times"></div>
+      <button type="button" id="add-eat">+ Horário</button>
+      <button type="button" id="meal-times" hidden>Usar plano de hoje</button>
+      <button type="button" id="clear-eat">Limpar</button>
+    </section>
+    <section class="alarms">
+      <strong data-icon="bell">Outros lembretes</strong>
+      <div id="custom-times"></div>
+      <button type="button" id="add-custom">+ Novo lembrete</button>
+    </section>
+    <label class="tick"><input type="checkbox" name="rise"> Avisar na hora de acordar</label>
     <label class="tick"><input type="checkbox" name="rest"> Avisar na hora de dormir</label>
+    <div id="web-reminders" hidden>
+      <label class="tick" hidden><input type="checkbox" name="desktop"> Notificar pelo navegador</label>
+      <p>Mantenha o Viva aberto. Em segundo plano, o navegador pode atrasar ou pausar os avisos.</p>
+    </div>
     <button class="btn btn-primary" data-icon="check">Salvar rotina</button>
+    <button type="button" id="cancel-routine">Cancelar</button>
     <a href="plano.html">Perfil e plano alimentar</a>
   </form>
   <button type="button" id="delete-entry" data-icon="trash" hidden>Excluir registro</button>
