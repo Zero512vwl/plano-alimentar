@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="pt-BR">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="form-action 'none'; base-uri 'none'; object-src 'none'; connect-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'none'; base-uri 'none'; object-src 'none'; connect-src 'self' https://fugghsxicdehbtnkjycf.supabase.co">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f5f8f5">
 <title>Viva · Meu dia</title>
@@ -13,6 +13,8 @@
 <link rel="stylesheet" href="viva.css">
 <link rel="stylesheet" href="hoje.css">
 <script src="viva.js"></script>
+  <script src="./cloud.js"></script>
+  <script src="./sync.js"></script>
 <link rel="manifest" href="manifest.json">
 <body>
 <a href="#main-content" class="skip-link">Ir para o conteúdo</a>
@@ -25,7 +27,7 @@
       <a id="settings" href="./index.html#rotina" data-icon="clock">Minha rotina</a>
     </nav>
     <div class="tools">
-      <span class="private" data-icon="shield">Dados locais</span>
+      <a id="account-link" href="./conta.html" data-icon="user"><span>Entrar</span></a>
       <button class="icon-btn" type="button" id="btn-theme-toggle" aria-label="Alternar tema"></button>
     </div>
   </div>
@@ -95,6 +97,9 @@
         <span class="next" data-icon="arrow">Preencher perfil</span>
       </a>
     </div>
+    <a class="account-invite" id="account-invite" href="./conta.html" data-icon="cloud">
+      <span>Já usa o Viva em outro aparelho? <b>Entrar na minha conta</b></span>
+    </a>
   </section>
   <section id="home" hidden>
     <div class="hero scenic">
@@ -166,7 +171,7 @@
     </div>
   </section>
 </main>
-<footer class="container footer" id="web-data" hidden data-icon="shield">Seus registros ficam neste navegador e não sincronizam com o aplicativo Android.</footer>
+<footer class="container footer" id="web-data" hidden data-icon="shield"><span>Como visitante, seus registros ficam só neste navegador.</span></footer>
 <dialog id="panel">
   <button type="button" class="icon-btn" id="close" data-icon="close" aria-label="Fechar"></button>
   <p id="record-date"></p>
@@ -191,6 +196,10 @@
     <h2 data-icon="meal">Registrar refeição</h2>
     <label>Busque um alimento ou escreva o que comeu<input name="food" autocomplete="off" maxlength="300" required placeholder="Ex. arroz, feijão e ovo"></label>
     <div id="foods" aria-live="polite"></div>
+    <div id="recent" hidden>
+      <p>Refeições recentes</p>
+      <div></div>
+    </div>
     <div class="row">
       <label>Gramas (opcional)<input name="grams" inputmode="decimal" type="number" min="0.1" step="0.1" max="10000"></label>
       <label>Horário<input type="time" name="at" required></label>
@@ -204,7 +213,7 @@
       <label>Dormir<input type="time" name="bed" required></label>
     </div>
     <label>Meta de água em ml (opcional)<input type="number" min="1" inputmode="numeric" name="goal" placeholder="Ex. 2000"></label>
-    <h3 data-icon="bell">Lembretes opcionais</h3>
+    <h3 data-icon="bell">Lembretes neste aparelho</h3>
     <p id="web-reminders" hidden>Na web, os avisos aparecem enquanto o Viva está aberto.</p>
     <p>Escolha um horário para ativar. Limpe o horário para desligar.</p>
     <div class="row"><label>Água<input type="time" name="drink"></label><label>Refeição<input type="time" name="eat"></label></div>

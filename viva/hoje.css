@@ -28,6 +28,9 @@
   .tracker:hover .add {background:var(--tint);color:var(--bg-surface)}
 }
 .choices>*:hover .next .ic,.next:hover .ic {transform:translateX(4px)}
+.account-invite {display:flex;align-items:center;gap:10px;justify-content:center;text-align:center;margin-top:22px;padding:10px;font-size:.89rem;color:var(--text-secondary);text-wrap:balance}
+.account-invite b,.account-invite .ic {color:var(--accent-text)}
+.account-invite:hover b {text-decoration:underline}
 .calendar {margin:16px 0 20px}
 .overview {margin-bottom:8px}
 .date {display:flex;align-items:center;position:relative;gap:9px;font-size:1.09rem;font-weight:750;letter-spacing:-.025em;min-height:42px}
@@ -150,6 +153,10 @@ form>.btn {margin-top:22px;width:100%}
 #water .row button {padding-inline:5px}
 #foods button {display:block;text-align:left;width:100%;margin:4px 0}
 #foods button:hover {background:var(--bg-accent-soft)}
+#recent p {margin:16px 0 7px;font-size:.78rem;font-weight:750}
+#recent>div {display:flex;gap:7px;flex-wrap:wrap}
+#recent button {max-width:100%;background:var(--bg-subtle);color:var(--text-secondary);border:1px solid var(--border-subtle);border-radius:13px;min-height:40px;padding:8px 12px;font-size:.81rem;font-weight:650;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#recent button:hover {background:var(--bg-accent-soft);color:var(--accent-text)}
 #error {color:var(--danger-text);margin-top:14px}
 @media(max-width:960px) {
   .choices,.cards,.columns {gap:12px}

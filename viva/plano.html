@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="form-action 'none'; base-uri 'none'; object-src 'none'; connect-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'none'; base-uri 'none'; object-src 'none'; connect-src 'self' https://fugghsxicdehbtnkjycf.supabase.co">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#087c59">
   <meta name="description" content="Gerador gratuito de plano alimentar semanal com cálculo de calorias, receitas práticas, lista de compras por setor e exportação em PDF.">
@@ -10,6 +10,8 @@
   <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="preload" href="./prato.webp" as="image" fetchpriority="high">
   <script src="./viva.js"></script>
+  <script src="./cloud.js"></script>
+  <script src="./sync.js"></script>
   <link rel="preload" href="./jakarta.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./viva.css">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
@@ -28,7 +30,7 @@
       <a id="settings" href="./index.html#rotina" data-icon="clock">Minha rotina</a>
     </nav>
     <div class="tools">
-      <span class="private" data-icon="shield">Dados locais</span>
+      <a id="account-link" href="./conta.html" data-icon="user"><span>Entrar</span></a>
       <button class="icon-btn" type="button" id="btn-theme-toggle" aria-label="Alternar tema"></button>
     </div>
   </div>
@@ -438,7 +440,7 @@
     </section>
   </main>
 
-  <footer class="container footer no-print" data-icon="shield">Seus dados ficam neste dispositivo. As quantidades nutricionais são estimativas.</footer>
+  <footer class="container footer no-print" data-icon="shield">As quantidades nutricionais são estimativas. Confira seu plano com um nutricionista.</footer>
 
   <script defer src="./recipes.js"></script>
   <script defer src="./engine.js"></script>

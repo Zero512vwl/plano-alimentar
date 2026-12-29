@@ -14,7 +14,7 @@ function entries() {
 }
 let plan, editing;
 function save(name,value) {
-  try { localStorage.setItem(name,JSON.stringify(value)); }
+  try { writeLocal(name,value); }
   catch { alert('Não foi possível salvar. Confira o espaço disponível.'); return false; }
   return true;
 }
@@ -92,8 +92,38 @@ function loadFoods() {
   };
   if (!document.querySelector('script[src="./recipes.js"]')) document.head.append(script);
 }
+function showRecentMeals() {
+  const recent = el('recent');
+  const container = recent.querySelector('div');
+  container.replaceChildren();
+  recent.hidden = true;
+  if (editing || query.value.trim()) return;
+  const seen = new Set();
+  for (let offset=0; offset<14 && seen.size<4; offset++) {
+    const day = readLocal('viva.day.'+iso(dateField.valueAsNumber-offset*dayMs));
+    if (!Array.isArray(day)) continue;
+    for (const item of day.filter(r=>r.type==='meal').sort((a,b)=>b.at.localeCompare(a.at))) {
+      const key = normalize(item.food.trim());
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = item.food+(item.grams?' · '+item.grams+' g':'');
+      button.onclick = () => {
+        query.value = item.food;
+        el('meal').elements.grams.value = item.grams || '';
+        recent.hidden = true;
+        el('meal').elements.grams.focus();
+      };
+      container.append(button);
+      if (seen.size===4) break;
+    }
+  }
+  recent.hidden = !seen.size;
+}
 query.oninput = () => {
   el('foods').replaceChildren();
+  showRecentMeals();
   const term = normalize(query.value.trim());
   if (!term || !foods) return;
   for (const {name} of foods.filter(f=>f.term.includes(term)).slice(0,5)) {
@@ -170,14 +200,14 @@ function record(entry, previous) {
   if (previous) {
     const {index,original} = previous;
     if (JSON.stringify(list[index]) !== JSON.stringify(original)) {
-      el('error').textContent = 'Este registro mudou em outra aba. Feche e abra o registro novamente.';
+      el('error').textContent = 'Este registro mudou em outra aba ou aparelho. Reabra para editar.';
       render();
       return;
     }
-    if (entry) list[index] = entry;
+    if (entry) list[index] = {...entry,id:original.id};
     else list.splice(index,1);
   } else if (entry.type==='sleep' && list.some(e=>e.type==='sleep')) {
-    el('error').textContent = 'O sono já foi registrado em outra aba. Reabra para editar.';
+    el('error').textContent = 'O sono já foi registrado em outra aba ou aparelho. Reabra para editar.';
     render();
     return;
   } else {
@@ -307,7 +337,10 @@ function openForm(id,previous) {
     else input.value = value;
   }
   if (id==='water' || id==='sleep') form.oninput();
-  if (id==='meal' && !foods) loadFoods();
+  if (id==='meal') {
+    showRecentMeals();
+    if (!foods) loadFoods();
+  }
   const title = form.querySelector('h2');
   if (id!=='prefs') {
     const submit = form.querySelector('.btn');
@@ -326,22 +359,6 @@ function openForm(id,previous) {
 el('delete-entry').onclick = () => {
   if (editing && confirm('Excluir este registro?')) record(null,editing);
 };
-async function reminders(prefs) {
-  if (!window.Capacitor) return;
-  const plugin = window.Capacitor.Plugins.LocalNotifications;
-  const alarms = [prefs.drink,prefs.eat,prefs.rest && prefs.bed].map((time,i)=>{
-    if (!time) return null;
-    const [hour,minute] = time.split(':').map(Number);
-    return {id:i+1,title:'Viva',body:['Pausa para água','Hora da refeição','Hora de dormir'][i],schedule:{on:{hour,minute},repeats:true}};
-  }).filter(Boolean);
-  if (!plugin) {
-    if (alarms.length) throw Error('Os lembretes precisam do aplicativo Android.');
-    return;
-  }
-  if (alarms.length && (await plugin.requestPermissions()).display!=='granted') throw Error('Autorize as notificações ou desative os lembretes.');
-  await plugin.cancel({notifications:[1,2,3].map(id=>({id}))});
-  if (alarms.length) await plugin.schedule({notifications:alarms});
-}
 el('prefs').onsubmit = async event => {
   event.preventDefault();
   const prefs = Object.fromEntries(new FormData(event.target));
@@ -357,6 +374,8 @@ el('prefs').onsubmit = async event => {
       window.dispatchEvent(new Event('routinechange'));
       panel.close();
       enter();
+    } else {
+      await reminders(readLocal('viva.prefs') || {},false);
     }
   } catch (error) { el('error').textContent = error.message; }
   finally { submit.disabled = false; }
@@ -392,7 +411,9 @@ el('daily').onclick = event => {
 el('direct').onclick = enter;
 el('full').onclick = ()=>save('viva.started',true);
 el('close').onclick = ()=>panel.close();
-el('web-reminders').hidden = el('web-data').hidden = !!window.Capacitor;
+el('web-reminders').hidden = !!window.Capacitor;
+el('web-data').hidden = !!window.Capacitor && !window.VivaSync?.user;
+el('account-invite').hidden = !!window.VivaSync?.user;
 function refresh() {
   const wasToday = dateField.value === dateField.max;
   dateField.max = today();
@@ -410,7 +431,13 @@ function onResume() {
 }
 panel.addEventListener('close',onResume);
 window.addEventListener('pageshow',event=>{ if (event.persisted) refresh(); });
+window.addEventListener('vivachange',event=>{
+  if (event.detail.includes(planKeys.plan)) plan=readLocal(planKeys.plan);
+  if (el('home').hidden && !panel.open) refresh();
+  else if (!el('home').hidden) render();
+});
 window.addEventListener('storage',event=>{
+  if (window.VivaSync?.user && event.key) return;
   if (!event.key || event.key===planKeys.plan) plan = readLocal(planKeys.plan);
   else if (event.key!=='viva.prefs' && !event.key.startsWith('viva.day.')) return;
   if (!el('home').hidden) render();

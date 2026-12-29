@@ -95,7 +95,7 @@
 
   function saveLocal(key, data) {
     try {
-      localStorage.setItem(key, JSON.stringify(data));
+      writeLocal(key, data);
       return true;
     } catch {
       if (!document.getElementById("save-warning")) {
@@ -394,7 +394,7 @@
         const estBadge = ing.estimated ? '<span class="badge-estimate">estimativa</span>' : "";
         const hint = ing.unitHint ? ` (${escapeHtml(ing.unitHint)})` : "";
         const kcalText = typeof ing.kcal === "number" ? ` <span class="ing-kcal">(${ing.kcal} kcal)</span>` : "";
-        return `<li><strong>${ing.grams} g</strong> de ${escapeHtml(ing.name)}${hint}${kcalText}${estBadge}</li>`;
+        return `<li><strong>${escapeHtml(ing.grams)} g</strong> de ${escapeHtml(ing.name)}${hint}${kcalText}${estBadge}</li>`;
       })
       .join("");
   }
@@ -433,7 +433,7 @@
                   : `Opção ${optIdx + 1}`;
                 return `
               <button type="button" aria-pressed="${optIdx === activeOptIdx}" class="opt-pill ${optIdx === activeOptIdx ? "is-active" : ""}" data-meal-idx="${mealIdx}" data-opt-idx="${optIdx}">
-                ${labelPrefix} <span>${opt.macros.kcal} kcal</span>
+                ${labelPrefix} <span>${escapeHtml(opt.macros.kcal)} kcal</span>
               </button>
             `;
               })
@@ -449,7 +449,7 @@
       otherOptions.length > 0
         ? isPrint
           ? `<p class="print-alt-line"><strong>Substituições equivalentes:</strong> ${otherOptions
-              .map(({ opt, idx }) => `Opção ${idx + 1}: ${escapeHtml(opt.name)} (${opt.macros.kcal} kcal)`)
+              .map(({ opt, idx }) => `Opção ${idx + 1}: ${escapeHtml(opt.name)} (${escapeHtml(opt.macros.kcal)} kcal)`)
               .join(" | ")}</p>`
           : `<details class="meal-alternatives no-print">
               <summary class="alt-heading">Ver outras opções equivalentes (${otherOptions.length})</summary>
@@ -459,9 +459,9 @@
                     const hasWhey = (opt.tags || []).includes("whey");
                     const wheyTag = hasWhey ? " [Com Whey]" : "";
                     const shortIngs = opt.ingredients
-                      .map((i) => `${i.grams}g ${escapeHtml(i.name)} (${i.kcal || 0} kcal)`)
+                      .map((i) => `${escapeHtml(i.grams)}g ${escapeHtml(i.name)} (${escapeHtml(i.kcal || 0)} kcal)`)
                       .join(", ");
-                    return `<li><strong>Opção ${idx + 1}${wheyTag}: ${escapeHtml(opt.name)}</strong> (${opt.macros.kcal} kcal | P ${opt.macros.protein}g | C ${opt.macros.carbs}g | G ${opt.macros.fat}g) <span class="alt-ings">${shortIngs}</span></li>`;
+                    return `<li><strong>Opção ${idx + 1}${wheyTag}: ${escapeHtml(opt.name)}</strong> (${escapeHtml(opt.macros.kcal)} kcal | P ${escapeHtml(opt.macros.protein)}g | C ${escapeHtml(opt.macros.carbs)}g | G ${escapeHtml(opt.macros.fat)}g) <span class="alt-ings">${shortIngs}</span></li>`;
                   })
                   .join("")}
               </ul>
@@ -477,7 +477,7 @@
         ${optionTabsHtml}
         <h3>${escapeHtml(r.name)}</h3>
         <div class="meal-badges">${freezeTag}${routineTag}${optionalTag}</div>
-        <p class="meal-macros"><strong>${r.macros.kcal} kcal</strong> · Proteína ${r.macros.protein} g · Carboidratos ${r.macros.carbs} g · Gordura ${r.macros.fat} g · Fibras ${r.macros.fiber} g</p>
+        <p class="meal-macros"><strong>${escapeHtml(r.macros.kcal)} kcal</strong> · Proteína ${escapeHtml(r.macros.protein)} g · Carboidratos ${escapeHtml(r.macros.carbs)} g · Gordura ${escapeHtml(r.macros.fat)} g · Fibras ${escapeHtml(r.macros.fiber)} g</p>
         <ul class="meal-ingredients">${ingList}</ul>
         ${alternativesHtml}
       </article>
@@ -488,13 +488,13 @@
     const totals = day.totals;
     return `
       <div class="day-header-bar">
-        <h2>${escapeHtml(day.dayName)} <strong>${totals.kcal} kcal</strong></h2>
+        <h2>${escapeHtml(day.dayName)} <strong>${escapeHtml(totals.kcal)} kcal</strong></h2>
         <div class="day-nutrients" role="group" aria-label="Refeições principais">
-          <span>Proteínas <b>${totals.protein} g</b></span>
-          <span>Carboidratos <b>${totals.carbs} g</b></span>
-          <span>Gorduras <b>${totals.fat} g</b></span>
-          <span>Fibras <b>${totals.fiber} g</b></span>
-          ${day.optionalCeiaKcal ? `<span class="ceia">Ceia opcional · +${day.optionalCeiaKcal} kcal</span>` : ""}
+          <span>Proteínas <b>${escapeHtml(totals.protein)} g</b></span>
+          <span>Carboidratos <b>${escapeHtml(totals.carbs)} g</b></span>
+          <span>Gorduras <b>${escapeHtml(totals.fat)} g</b></span>
+          <span>Fibras <b>${escapeHtml(totals.fiber)} g</b></span>
+          ${day.optionalCeiaKcal ? `<span class="ceia">Ceia opcional · +${escapeHtml(day.optionalCeiaKcal)} kcal</span>` : ""}
         </div>
       </div>
     `;
@@ -598,7 +598,7 @@
             <div>
               ${isOptional ? '<span class="badge-optional">Ceia opcional</span>' : ""}
               <h3>${vivaIcon("chef")}${escapeHtml(recipe.name)}</h3>
-              <p class="meal-macros">Porção base: <strong>${recipe.macros.kcal} kcal</strong>${rangeNote} | P ${recipe.macros.protein}g | C ${recipe.macros.carbs}g | G ${recipe.macros.fat}g | Aparece ${count}x na semana</p>
+              <p class="meal-macros">Porção base: <strong>${escapeHtml(recipe.macros.kcal)} kcal</strong>${rangeNote} | P ${escapeHtml(recipe.macros.protein)}g | C ${escapeHtml(recipe.macros.carbs)}g | G ${escapeHtml(recipe.macros.fat)}g | Aparece ${escapeHtml(count)}x na semana</p>
             </div>
             <div>
               <strong>Ingredientes por porção:</strong>
@@ -629,7 +629,7 @@
         ({ recipe, count }) => `
       <article class="freezer-card">
         <h3>${vivaIcon("chef")}${escapeHtml(recipe.name)}</h3>
-        <p><strong>Porções na semana:</strong> ${count} porções</p>
+        <p><strong>Porções na semana:</strong> ${escapeHtml(count)} porções</p>
         <p><strong>Como armazenar e descongelar:</strong> ${escapeHtml(recipe.thawNote)}</p>
       </article>
     `
@@ -845,7 +845,7 @@
     const summary = document.getElementById("food-selected-summary");
     badge.textContent = String(count);
     badge.hidden = count === 0;
-    summary.textContent = count === 1 ? "1 selecionado" : `${count} selecionados`;
+    summary.textContent = count === 1 ? "1 selecionado" : `${escapeHtml(count)} selecionados`;
   }
 
   function renderDislikesPicker() {
@@ -1152,6 +1152,8 @@
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     if (!validateProfile(form)) return;
+    if (incomingPlan && !confirm("Substituir o plano recebido do outro aparelho pelo que você está editando?")) return;
+    incomingPlan = editingProfile = false;
     const profile = readProfileFromForm();
     const plan = window.DietEngine.generatePlan(profile);
     checkedItems = {};
@@ -1177,6 +1179,8 @@
   });
 
   btnCancelProfile.addEventListener("click", () => {
+    if (incomingPlan) return location.reload();
+    editingProfile = false;
     foodSearchQuery = document.getElementById("food-search").value = "";
     fillFormFromProfile(currentPlan.profile);
     intakeSection.hidden = true;
@@ -1260,6 +1264,30 @@
   });
 
   setupTabs();
+
+  let editingProfile = false;
+  let incomingPlan = false;
+  form.addEventListener("input", event => { if (event.isTrusted) editingProfile = true; });
+  window.addEventListener("vivachange", ({detail}) => {
+    if (detail.includes(planKeys.checks)) {
+      checkedItems = readLocal(planKeys.checks) || {};
+      if (currentPlan && rendered.has("tab-compras")) renderShopping(currentPlan);
+    }
+    if (!detail.includes(planKeys.plan)) return;
+    if (!intakeSection.hidden && editingProfile) {
+      incomingPlan = true;
+      document.getElementById("form-error").textContent = "Seu plano mudou em outro aparelho. Ao salvar, escolha se quer substituí-lo.";
+      return;
+    }
+    const updated = readLocal(planKeys.plan);
+    if (!updated) return;
+    const tab = document.querySelector('[data-tab][aria-selected="true"]')?.dataset.tab;
+    const y = window.scrollY;
+    fillFormFromProfile(updated.profile);
+    showPlan(updated);
+    if (tab) switchPlanTab(tab);
+    window.scrollTo(0,y);
+  });
 
   const savedPlan = readLocal(planKeys.plan);
   const savedProfile = savedPlan?.profile || readLocal(planKeys.profile);

@@ -8,11 +8,21 @@ window.planKeys = {
 };
 
 function readLocal(key) {
-  try { return JSON.parse(localStorage.getItem(key)); }
+  try { return window.VivaSync?.user ? VivaSync.get(key) : JSON.parse(localStorage.getItem(key)); }
   catch { return null; }
 }
 
+function writeLocal(key,value) {
+  if (window.VivaSync?.user) return VivaSync.save(key,value);
+  localStorage.setItem(key, JSON.stringify(value));
+}
+
 const icons = {
+  cloud:'M6 18a5 5 0 0 1-1-9.9A7 7 0 0 1 18.4 9a4.5 4.5 0 0 1-.4 9ZM9 13l2 2 4-4',
+  eye:'M2 12q10-16 20 0-10 16-20 0ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  eyeOff:'M3 3l18 18M9 5q7-2 13 7l-3 4M4 8l-2 4q6 9 14 6M10 10a3 3 0 0 0 4 4',
+  refresh:'M3 10a9 9 0 0 1 15-5l3 3M21 3v5h-5M21 14a9 9 0 0 1-15 5l-3-3M3 21v-5h5',
+  exit:'M10 3H4v18h6M10 12h12m-5-5 5 5-5 5',
   search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
   prev:'M15 6l-6 6 6 6',
   next:'M9 6l6 6-6 6',
@@ -96,7 +106,40 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 });
 
-if (!window.Capacitor) {
+async function reminders(prefs, ask=true) {
+  if (!window.Capacitor) return;
+  const plugin = window.Capacitor.Plugins?.LocalNotifications;
+  const alarms = [prefs.drink,prefs.eat,prefs.rest && prefs.bed].map((time,i)=>{
+    if (!time) return null;
+    const [hour,minute] = time.split(':').map(Number);
+    return {id:i+1,title:'Viva',body:['Pausa para água','Hora da refeição','Hora de dormir'][i],schedule:{on:{hour,minute},repeats:true}};
+  }).filter(Boolean);
+  if (!plugin) {
+    if (alarms.length) throw Error('Os lembretes precisam do aplicativo Android.');
+    return;
+  }
+  const key='viva.scheduled';
+  const signature=JSON.stringify(alarms.map(a=>[a.id,a.schedule.on.hour,a.schedule.on.minute]));
+  if (!ask && localStorage.getItem(key)===signature) return;
+  if (alarms.length) {
+    const permission=await (ask ? plugin.requestPermissions() : plugin.checkPermissions());
+    if (permission.display!=='granted') throw Error('Autorize as notificações ou desative os lembretes.');
+  }
+  await plugin.cancel({notifications:[1,2,3].map(id=>({id}))});
+  if (alarms.length) await plugin.schedule({notifications:alarms});
+  try { localStorage.setItem(key,signature); } catch {}
+}
+
+if (window.Capacitor) {
+  const restoreAlerts=()=>reminders(readLocal('viva.prefs') || {},false).catch(()=>{
+    const notice = document.getElementById('reminder');
+    if (notice) notice.textContent='Confira seus lembretes em Minha rotina.';
+  });
+  document.addEventListener('DOMContentLoaded',restoreAlerts);
+  window.addEventListener('vivachange',event=>{
+    if (event.detail.includes('viva.prefs')) restoreAlerts();
+  });
+} else {
   if ('serviceWorker' in navigator && window.isSecureContext) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('./sw.js').catch(() => {
@@ -106,6 +149,7 @@ if (!window.Capacitor) {
   }
   document.addEventListener('DOMContentLoaded', () => {
     const notice = document.getElementById('reminder');
+    if (!notice) return;
     function checkTime() {
       const prefs = readLocal('viva.prefs');
       const time = new Date().toTimeString().slice(0,5);
@@ -121,5 +165,6 @@ if (!window.Capacitor) {
     document.addEventListener('visibilitychange', checkTime);
     window.addEventListener('storage', checkTime);
     window.addEventListener('routinechange', checkTime);
+    window.addEventListener('vivachange', checkTime);
   });
 }

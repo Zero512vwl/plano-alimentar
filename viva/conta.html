@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'none'; base-uri 'none'; object-src 'none'; connect-src 'self' https://fugghsxicdehbtnkjycf.supabase.co">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f5f8f5">
+<title>Viva · Minha conta</title>
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="preload" as="image" href="trilha.webp" fetchpriority="high">
+<link rel="preload" href="jakarta.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="viva.css">
+<link rel="stylesheet" href="conta.css">
+<script src="viva.js"></script>
+  <script src="./cloud.js"></script>
+  <script src="./sync.js"></script>
+<link rel="manifest" href="manifest.json">
+<body>
+<a href="#main-content" class="skip-link">Ir para o conteúdo</a>
+<header class="site-header no-print">
+  <div class="container header-inner">
+    <a class="brand-title" href="./index.html" aria-label="Viva, início"><img src="icon.svg" width="38" height="38" alt="">Viva</a>
+    <nav class="main-nav" aria-label="Principal">
+      <a id="daily" href="./index.html" data-icon="home">Meu dia</a>
+      <a id="planner" href="./plano.html" data-icon="book">Meu plano</a>
+      <a id="settings" href="./index.html#rotina" data-icon="clock">Minha rotina</a>
+    </nav>
+    <div class="tools">
+      <button class="icon-btn" type="button" id="btn-theme-toggle" aria-label="Alternar tema"></button>
+    </div>
+  </div>
+</header>
+<noscript>Ative o JavaScript neste navegador para entrar no Viva.</noscript>
+<main class="container" id="main-content">
+  <div class="surface account-shell">
+    <div class="scenic account-art">
+      <div class="eyebrow" data-icon="leaf">Sua conta Viva</div>
+      <p class="headline">Seu dia, onde você estiver.</p>
+      <p>Registre no celular e acompanhe pelo computador com a mesma conta.</p>
+    </div>
+    <section class="account-panel" aria-labelledby="title">
+      <div id="sign-in">
+        <h1 id="title" tabindex="-1">Entrar no Viva</h1>
+        <p id="description">Acesse seu diário e seu plano alimentar.</p>
+        <form id="login" method="post">
+          <div class="field" id="email-field">
+            <label for="email">E-mail</label>
+            <input id="email" type="email" name="email" autocomplete="username" placeholder="voce@exemplo.com" maxlength="254" autocapitalize="none" spellcheck="false" required>
+          </div>
+          <div class="field" id="code-field" hidden>
+            <label for="code">Código do e-mail</label>
+            <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" placeholder="8 dígitos" required disabled>
+          </div>
+          <div class="field" id="password-field">
+            <label for="password">Senha</label>
+            <div class="secret">
+              <input id="password" type="password" name="password" autocomplete="current-password" placeholder="Sua senha" required>
+              <button type="button" id="reveal" aria-label="Mostrar senha" data-icon="eye"></button>
+            </div>
+            <small id="password-hint" hidden>Use pelo menos 10 caracteres.</small>
+          </div>
+          <button id="forgot" type="button" class="text-action">Esqueci minha senha</button>
+          <label id="consent" hidden>
+            <input type="checkbox" id="accept">
+            <span>Quero salvar meu diário, rotina e plano alimentar na nuvem para acessá-los nos meus aparelhos.</span>
+          </label>
+          <p class="feedback" id="auth-feedback" role="status"></p>
+          <button id="submit" class="btn btn-primary" data-icon="arrow" disabled><span>Entrar</span></button>
+          <button id="resend" class="text-action" type="button" hidden>Reenviar código</button>
+          <button id="has-code" class="text-action" type="button" hidden>Já tenho um código</button>
+        </form>
+        <div class="alternate"><span id="question">Primeira vez aqui?</span> <button class="text-action" id="switch">Criar conta</button></div>
+        <a class="as-guest" href="./index.html" data-icon="back">Continuar sem conta</a>
+      </div>
+      <div id="member" hidden>
+        <div class="row identity">
+          <span class="avatar" id="avatar" aria-hidden="true"></span>
+          <div><h1 id="account-title">Minha conta</h1><p id="address"></p></div>
+        </div>
+        <div class="status-box">
+          <span data-icon="cloud"></span>
+          <div role="status"><b id="sync-message"></b><small id="last-sync"></small></div>
+        </div>
+        <div id="conflict" hidden>
+          <h2>Qual versão deseja manter?</h2>
+          <p id="conflict-name"></p>
+          <button class="btn btn-secondary" id="keep-local">Deste aparelho</button>
+          <button class="btn btn-secondary" id="keep-remote">Da nuvem</button>
+        </div>
+        <div id="copy" hidden>
+          <h2>Registros de visitante</h2>
+          <p>Copie para esta conta o diário deste aparelho. Rotina, sono e plano já salvos na conta serão mantidos. Os originais continuam no modo visitante.</p>
+          <button id="copy-guest" class="text-action" data-icon="copy">Copiar para minha conta</button>
+        </div>
+        <p class="feedback" id="account-feedback" role="status"></p>
+        <a href="./index.html" class="btn btn-primary" data-icon="arrow">Abrir meu dia</a>
+        <button class="btn btn-secondary" id="sync-now" data-icon="refresh">Sincronizar agora</button>
+        <button class="as-guest" id="logout" data-icon="exit">Sair deste aparelho</button>
+      </div>
+    </section>
+  </div>
+  <details class="privacy surface">
+    <summary data-icon="shield">Como o Viva usa meus dados?</summary>
+    <p>Como visitante, tudo fica neste aparelho. Se entrar, os registros da conta, incluindo as informações de saúde do perfil, ficam salvos neste aparelho e no Supabase para sincronizar entre seus dispositivos. O Viva só copia os registros de visitante quando você pedir.</p>
+    <p>Tema e lembretes são configurados em cada aparelho. Sem internet, as alterações ficam pendentes. Em aparelhos compartilhados, sincronize e saia da conta ao terminar. O modo visitante continua acessível para quem usa o aparelho.</p>
+  </details>
+</main>
+<script src="conta.js"></script>
+</body>
+</html>
